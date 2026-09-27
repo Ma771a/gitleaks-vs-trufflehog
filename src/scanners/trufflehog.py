@@ -15,16 +15,15 @@ class TrufflehogScanner(BaseScanner):
             docker_image=DOCKER_IMAGES["trufflehog"],
         )
 
-    def build_command(self, host_repo_path: Path) -> List[str]:
-        """
-        Constructs Docker CLI command to run TruffleHog on the target repository.
-        - Mounts the target repo at /repo in read-only mode (:ro).
-        - Scans using the Git engine ('git file:///repo').
-        - Disables active API verification ('--no-verification') to prevent network calls.
-        - Outputs results as JSON Lines to stdout ('--json').
-        """
+    def build_command(self, host_repo_path: Path, report_dir: Path) -> List[str]:
+        # report_dir is unused here: trufflehog streams clean NDJSON on stdout with
+        # no interleaved log noise, so stdout capture is reliable for it as-is.
+        # The parameter is accepted only to satisfy the shared BaseScanner interface.
         return [
-            "docker", "run", "--rm",
+            "docker", "run",
+            "-e", "GIT_CONFIG_COUNT=1",
+            "-e", "GIT_CONFIG_KEY_0=safe.directory",
+            "-e", "GIT_CONFIG_VALUE_0=*",
             "-v", f"{host_repo_path}:{CONTAINER_TARGET_MOUNT}:ro",
             self.docker_image,
             "git",

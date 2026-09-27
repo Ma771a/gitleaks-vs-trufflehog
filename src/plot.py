@@ -82,7 +82,7 @@ def plot_throughput(df: pd.DataFrame):
 
 def plot_accuracy_metrics(df: pd.DataFrame):
     """Plots Precision, Recall, and F1-score side-by-side."""
-    metric_cols = ["precision", "recall", "f1_score"]
+    metric_cols = ["precision", "recall", "f1_score", "f2_score"]
     melted = pd.melt(
         df,
         id_vars=["scanner", "repository"],
@@ -103,7 +103,7 @@ def plot_accuracy_metrics(df: pd.DataFrame):
         errorbar=None,
     )
 
-    ax.set_title("Accuracy Metrics Comparison (Precision, Recall, F1)", weight="bold", pad=15)
+    ax.set_title("Accuracy Metrics Comparison (Precision, Recall, F1, F2)", weight="bold", pad=15)
     ax.set_xlabel("Evaluation Metric")
     ax.set_ylabel("Score (0.0 - 1.0)")
     ax.set_ylim(0, 1.1)

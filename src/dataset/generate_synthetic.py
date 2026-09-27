@@ -8,6 +8,9 @@ from typing import Dict, List, Tuple
 import git
 from tqdm import tqdm
 
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import serialization
+
 from config import (
     COMMIT_DEPTH_TIERS,
     DISTRACTOR_INJECTION_PROBABILITY,
@@ -39,8 +42,19 @@ DUMMY_CODE_SNIPPETS = [
 ]
 
 
+_DUMMY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+VALID_DUMMY_RSA_PEM = _DUMMY_KEY.private_bytes(
+    encoding=serialization.Encoding.PEM,
+    format=serialization.PrivateFormat.TraditionalOpenSSL,
+    encryption_algorithm=serialization.NoEncryption(),
+).decode("utf-8").strip()
+
+
 def generate_mock_secret(secret_type: str, spec: dict) -> str:
     """Generates a mock secret string using spec charset/format."""
+    if secret_type == "generic_private_key":
+        return VALID_DUMMY_RSA_PEM
+
     if "charset" in spec and "length" in spec:
         random_token = "".join(random.choices(spec["charset"], k=spec["length"]))
         return spec["format"].format(token=random_token)

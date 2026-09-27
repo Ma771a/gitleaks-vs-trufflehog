@@ -70,25 +70,24 @@ RANDOM_SEED = 42
 # Known regex patterns and structural formats supported by both Gitleaks and TruffleHog
 SECRET_PATTERNS = {
     "aws_access_key": {
-        "prefix": "AKIA",
         "length": 16,
         "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         "format": "AKIA{token}",
     },
     "github_pat": {
-        "prefix": "ghp_",
         "length": 36,
         "charset": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         "format": "ghp_{token}",
     },
     "slack_token": {
-        "prefix": "xoxb-",
         "length": 24,
         "charset": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-        "format": "xoxb-123456789012-123456789012-{token}",
+        "format": "xoxb-111111111111-222222222222-{token}",
     },
     "generic_private_key": {
-        "format": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3\n-----END PRIVATE KEY-----"
+        "length": 344,
+        "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
+        "format": "-----BEGIN RSA PRIVATE KEY-----\n{token}\n-----END RSA PRIVATE KEY-----",
     },
 }
 

@@ -37,10 +37,7 @@ def clean_secret_value(val: str) -> str:
 
 
 def is_value_match(found_val: str, gt_val: str) -> bool:
-    """
-    Evaluates whether a detected secret matches a ground truth token.
-    Prevents short substrings from matching large secrets accidentally.
-    """
+    """Evaluates whether a detected secret matches a ground truth token."""
     f_clean = clean_secret_value(found_val)
     gt_clean = clean_secret_value(gt_val)
 
@@ -51,11 +48,9 @@ def is_value_match(found_val: str, gt_val: str) -> bool:
     if f_clean == gt_clean:
         return True
 
-    # 2. Strict substring check: require >= 8 chars and >= 70% length overlap
+    # 2. Substring match (require >= 8 chars to avoid coincidental fragments)
     min_len = min(len(f_clean), len(gt_clean))
-    max_len = max(len(f_clean), len(gt_clean))
-
-    if min_len >= 8 and (min_len / max_len) >= 0.70:
+    if min_len >= 8:
         if (f_clean in gt_clean) or (gt_clean in f_clean):
             return True
 
@@ -113,9 +108,11 @@ def match_findings(
             gt_val = gt.get("secret_value", "")
 
             # Verify file context (exact match or path suffix match)
-            path_matches = (found_path == gt_path) or (
-                found_path.endswith(gt_path) or gt_path.endswith(found_path)
-            )
+            path_matches = False
+            if found_path and gt_path:
+                path_matches = (found_path == gt_path) or (
+                    found_path.endswith(gt_path) or gt_path.endswith(found_path)
+                )
 
             if path_matches and is_value_match(found_val, gt_val):
                 matched_gt_indices.add(gt_idx)

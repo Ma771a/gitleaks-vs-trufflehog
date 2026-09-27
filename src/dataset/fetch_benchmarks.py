@@ -2,7 +2,7 @@ import json
 import os
 import shutil
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import git
 from git import RemoteProgress
@@ -16,12 +16,25 @@ BENCHMARK_REPOSITORIES: List[Dict[str, str]] = [
         "name": "owasp-wrongsecrets",
         "url": "https://github.com/OWASP/wrongsecrets.git",
         "branch": "master",
+        # FIX: the ground truth secret values in benchmark_manifest.py were recorded
+        # against this exact commit. wrongsecrets is an actively maintained repo --
+        # cloning "master" without pinning fetches whatever is currently at HEAD,
+        # which drifts over time and stops matching the hardcoded ground truth
+        # (symptom: scanners find real secrets, but 0 of them match, because the
+        # actual secret strings/paths have changed upstream). Pinning here and
+        # actually checking it out keeps the benchmark reproducible.
+        # This commit must exist and be reachable on the remote -- verify with
+        # `git ls-remote https://github.com/OWASP/wrongsecrets.git <sha>` before
+        # changing it. The previous pin was unreachable (likely rewritten/squashed
+        # upstream history) and ground truth had already drifted from it -- see
+        # benchmark_manifest.py for the corrected values matching THIS commit.
+        "commit": "0beb10edef918533dd7a6b01045e163d53caa701",
         "description": "OWASP vulnerable application with deliberate secret leaks",
     },
     {
         "name": "flask-sample",
         "url": "https://github.com/pallets/flask.git",
-        "branch": "3.0.0",
+        "branch": "3.0.0",  # a tag, effectively immutable -- no pinning needed
         "description": "Clean production Python codebase (False Positive baseline)",
     },
 ]
@@ -48,39 +61,82 @@ def get_repo_size_mb(repo_path: Path) -> float:
     return round(total_bytes / (1024 * 1024), 2)
 
 
+def _clone_pinned_commit(repo_url: str, target_dir: Path, commit_sha: str, progress: CloneProgress) -> git.Repo:
+    """
+    Shallow-fetches and checks out a specific commit SHA rather than a moving branch
+    tip. Requires the remote to allow fetching arbitrary reachable SHAs (GitHub does).
+    """
+    repo = git.Repo.init(target_dir)
+    origin = repo.create_remote("origin", repo_url)
+    origin.fetch(commit_sha, depth=1, progress=progress)
+    repo.git.checkout(commit_sha)
+    return repo
+
+
 def fetch_repository(repo_info: Dict[str, str]) -> None:
     """Fast shallow clones repo at depth=1 with a live % progress bar."""
     repo_name = repo_info["name"]
     repo_url = repo_info["url"]
     branch = repo_info.get("branch", "master")
+    pinned_commit: Optional[str] = repo_info.get("commit")
     target_dir = BENCHMARK_DATA_DIR / repo_name
 
     if target_dir.exists() and (target_dir / ".git").exists():
-        print(f"[-] '{repo_name}' already exists in '{target_dir}'. Skipping.")
-        return
+        # Even if already cloned, verify it's actually at the commit we expect --
+        # otherwise a stale local clone from before pinning was added would silently
+        # keep producing mismatched ground truth.
+        if pinned_commit:
+            try:
+                existing_repo = git.Repo(target_dir)
+                current_sha = existing_repo.head.commit.hexsha
+                if current_sha != pinned_commit:
+                    print(
+                        f"[!] '{repo_name}' exists but is at {current_sha[:8]}, "
+                        f"expected pinned commit {pinned_commit[:8]}. Re-cloning."
+                    )
+                    shutil.rmtree(target_dir)
+                else:
+                    print(f"[-] '{repo_name}' already exists at pinned commit {pinned_commit[:8]}. Skipping.")
+                    return
+            except Exception:
+                print(f"[!] '{repo_name}' exists but could not be verified. Re-cloning.")
+                shutil.rmtree(target_dir)
+        else:
+            print(f"[-] '{repo_name}' already exists in '{target_dir}'. Skipping.")
+            return
     elif target_dir.exists():
         shutil.rmtree(target_dir)
 
-    print(f"\n[+] Cloning '{repo_name}' ({branch} @ depth=1)...")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    label = f"{branch} @ depth=1" if not pinned_commit else f"pinned {pinned_commit[:8]} @ depth=1"
+    print(f"\n[+] Cloning '{repo_name}' ({label})...")
 
     progress = CloneProgress(desc=f"    {repo_name}")
     try:
-        # Shallow clone directly to target tag/branch with live % progress bar
-        repo = git.Repo.clone_from(
-            repo_url,
-            target_dir,
-            branch=branch,
-            depth=1,
-            progress=progress,
-        )
+        if pinned_commit:
+            repo = _clone_pinned_commit(repo_url, target_dir, pinned_commit, progress)
+        else:
+            repo = git.Repo.clone_from(
+                repo_url,
+                target_dir,
+                branch=branch,
+                depth=1,
+                progress=progress,
+            )
+
         progress.pbar.n = 100
         progress.pbar.refresh()
         progress.pbar.close()
 
+        actual_sha = repo.head.commit.hexsha
+        if pinned_commit and actual_sha != pinned_commit:
+            print(f"    [!] WARNING: expected {pinned_commit[:8]} but got {actual_sha[:8]}")
+
         commit_count = len(list(repo.iter_commits()))
         size_mb = get_repo_size_mb(target_dir)
 
-        print(f"    [✓] Ready: {repo.head.commit.hexsha[:8]} | Commits: {commit_count} | Size: {size_mb} MB")
+        print(f"    [✓] Ready: {actual_sha[:8]} | Commits: {commit_count} | Size: {size_mb} MB")
 
     except Exception as e:
         progress.pbar.close()
