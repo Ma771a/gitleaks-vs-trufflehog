@@ -57,6 +57,7 @@ def plot_execution_time(df: pd.DataFrame):
 
 def plot_throughput(df: pd.DataFrame):
     """Plots Commit Throughput (Commits/sec) by Scanner."""
+    df = df[df["repository"].str.startswith("synthetic_repo")]
     plt.figure(figsize=PLOT_CONFIG["figure_size"], dpi=PLOT_CONFIG["dpi"])
     
     ax = sns.barplot(
@@ -82,6 +83,7 @@ def plot_throughput(df: pd.DataFrame):
 
 def plot_accuracy_metrics(df: pd.DataFrame):
     """Plots Precision, Recall, and F1-score side-by-side."""
+    df = df[df["ground_truth_secrets"] > 0]
     metric_cols = ["precision", "recall", "f1_score", "f2_score"]
     melted = pd.melt(
         df,

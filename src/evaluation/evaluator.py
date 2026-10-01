@@ -82,49 +82,61 @@ def match_findings(
     findings: List[Dict[str, Any]],
 ) -> Tuple[int, int, int]:
     """
-    Performs 1-to-1 context-aware matching between findings and ground truth secrets.
-    Requires matching file path and valid secret value overlap.
+    Matches findings to ground truth by file path and secret value overlap.
+    Repeat hits on an already-matched secret are ignored, not counted as FPs.
     Returns (TP, FP, FN).
     """
     if not ground_truth_secrets and not findings:
         return 0, 0, 0
-    if not ground_truth_secrets and findings:
+    if not ground_truth_secrets:
         return 0, len(findings), 0
-    if ground_truth_secrets and not findings:
+    if not findings:
         return 0, 0, len(ground_truth_secrets)
 
-    matched_gt_indices: Set[int] = set()
-    matched_finding_indices: Set[int] = set()
+    matched_gt: Set[int] = set()
+    counted_findings: Set[int] = set()  # true positives plus duplicates
 
     for f_idx, finding in enumerate(findings):
         found_path = normalize_path(finding.get("file_path", ""))
         found_val = finding.get("secret_value", "")
+        free_gt = None
+        any_match = False
 
         for gt_idx, gt in enumerate(ground_truth_secrets):
-            if gt_idx in matched_gt_indices:
-                continue  # 1-to-1 association: don't double count GT entries
-
             gt_path = normalize_path(gt.get("file_path", ""))
-            gt_val = gt.get("secret_value", "")
+            path_ok = bool(found_path and gt_path) and (
+                found_path == gt_path
+                or found_path.endswith(gt_path)
+                or gt_path.endswith(found_path)
+            )
+            if path_ok and is_value_match(found_val, gt.get("secret_value", "")):
+                any_match = True
+                if gt_idx not in matched_gt:
+                    free_gt = gt_idx
+                    break
 
-            # Verify file context (exact match or path suffix match)
-            path_matches = False
-            if found_path and gt_path:
-                path_matches = (found_path == gt_path) or (
-                    found_path.endswith(gt_path) or gt_path.endswith(found_path)
-                )
+        if free_gt is not None:
+            matched_gt.add(free_gt)
+            counted_findings.add(f_idx)
+        elif any_match:
+            counted_findings.add(f_idx)  # duplicate of an already-matched secret
 
-            if path_matches and is_value_match(found_val, gt_val):
-                matched_gt_indices.add(gt_idx)
-                matched_finding_indices.add(f_idx)
-                break
-
-    tp = len(matched_gt_indices)
+    tp = len(matched_gt)
     fn = len(ground_truth_secrets) - tp
-    fp = len(findings) - len(matched_finding_indices)
+    fp = len(findings) - len(counted_findings)
 
     return tp, fp, fn
 
+
+OUT_OF_SCOPE_MARKERS = ("src/test/", ".adoc", "codex-session-transcript", "RSAprivatekey")
+
+
+def is_out_of_scope(repo_name: str, path: str) -> bool:
+    """Only the curated WrongSecrets ground truth has an exclusion policy.
+    On the clean Flask baseline every alert counts as a false positive."""
+    if repo_name != "owasp-wrongsecrets":
+        return False
+    return any(m in path for m in OUT_OF_SCOPE_MARKERS)
 
 def evaluate() -> pd.DataFrame:
     """Evaluates all parsed findings against ground truth and compiles metrics."""
@@ -152,7 +164,9 @@ def evaluate() -> pd.DataFrame:
             findings = json.load(f)
 
         gt_secrets = ground_truth_by_repo.get(repo_name, [])
-        tp, fp, fn = match_findings(gt_secrets, findings)
+        in_scope = [f for f in findings if not is_out_of_scope(repo_name, f.get("file_path", ""))]
+        out_of_scope = len(findings) - len(in_scope)
+        tp, fp, fn = match_findings(gt_secrets, in_scope)
 
         acc = calculate_accuracy_suite(tp, fp, fn)
 
@@ -171,6 +185,7 @@ def evaluate() -> pd.DataFrame:
             "cicd_overhead_pct": compute_cicd_overhead(exec_time),
             "ground_truth_secrets": len(gt_secrets),
             "detected_findings": len(findings),
+            "out_of_scope_findings": out_of_scope,
             "true_positives (TP)": acc.tp,
             "false_positives (FP)": acc.fp,
             "false_negatives (FN)": acc.fn,
@@ -179,6 +194,8 @@ def evaluate() -> pd.DataFrame:
             "f1_score": acc.f1_score,
             "f2_score": acc.f2_score,
         }
+        if not gt_secrets:
+            row["precision"] = row["recall"] = row["f1_score"] = row["f2_score"] = float("nan")
         summary_rows.append(row)
 
     df = pd.DataFrame(summary_rows)
