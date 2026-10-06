@@ -15,6 +15,9 @@ class GitleaksScanner(BaseScanner):
     def __init__(self):
         super().__init__("gitleaks", DOCKER_IMAGES["gitleaks"])
 
+    def baseline_args(self) -> List[str]:
+        return ["version"]
+
     def extra_docker_args(self, report_dir: Path) -> List[str]:
         # Write the report to a mounted file: stdout is interleaved with log lines.
         return [

@@ -1,8 +1,8 @@
 import abc
 import json
-import os
 import re
 import shutil
+import statistics
 import subprocess
 import threading
 import time
@@ -15,6 +15,7 @@ import git
 
 from config import (
     CONTAINER_TARGET_MOUNT,
+    DOCKER_CPU_LIMIT,
     PARSED_RESULTS_DIR,
     RAW_RESULTS_DIR,
     SCANNER_TIMEOUT_SECONDS,
@@ -45,10 +46,13 @@ class DockerMemoryMonitor:
     Note: cgroup memory.peak / memory.current INCLUDE page cache, so this is
     "cgroup memory", not strict RSS. Label it that way in reports.
 
-    Fast path: resolve the cgroup directory once, then just read a file every
+    memory.peak is monotonic, so the last poll before the container exits carries
+    the peak. The cgroup directory disappears on exit, so any read after the
+    process ends is best-effort only.
+
+    Fast path: resolve the cgroup directory once, then read a file every
     CGROUP_POLL_SEC. Slow path (cgroup not readable, e.g. Docker Desktop):
-    `docker stats` every STATS_POLL_SEC. The slow path is deliberately sparse
-    so the monitor doesn't distort the timing it runs alongside.
+    `docker stats` every STATS_POLL_SEC.
     """
 
     CGROUP_POLL_SEC = 0.05
@@ -62,7 +66,6 @@ class DockerMemoryMonitor:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
-    # -- resolution (done once) ------------------------------------------
     def _resolve_cgroup_dir(self) -> Optional[Path]:
         try:
             res = subprocess.run(
@@ -85,7 +88,6 @@ class DockerMemoryMonitor:
         ]
         return next((c for c in candidates if c.exists()), None)
 
-    # -- readers ---------------------------------------------------------
     def _read_cgroup_mb(self) -> float:
         if not self.cgroup_dir:
             return 0.0
@@ -113,7 +115,6 @@ class DockerMemoryMonitor:
             pass
         return 0.0
 
-    # -- thread ----------------------------------------------------------
     def _record(self, mb: float) -> None:
         self.peak_memory_mb = max(self.peak_memory_mb, mb)
 
@@ -139,8 +140,7 @@ class DockerMemoryMonitor:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2.0)
-        # Last read while the container still exists (kernel peak is authoritative).
-        self._record(self._read_cgroup_mb())
+        self._record(self._read_cgroup_mb())  # best effort; usually 0 after exit
         return self.peak_memory_mb
 
 
@@ -176,10 +176,19 @@ class BaseScanner(abc.ABC):
     def parse_findings(self, raw_output: str, repo_name: str) -> List[Dict[str, Any]]:
         ...
 
+    def baseline_args(self) -> List[str]:
+        """Cheap invocation used to estimate fixed container startup cost."""
+        return ["--version"]
+
     # ---- helpers --------------------------------------------------------
+    @staticmethod
+    def _cpu_flags() -> List[str]:
+        return [f"--cpus={DOCKER_CPU_LIMIT}"] if DOCKER_CPU_LIMIT else []
+
     def build_command(self, repo_path: Path, report_dir: Path, container_name: str) -> List[str]:
         return [
             "docker", "run", f"--name={container_name}",
+            *self._cpu_flags(),
             "-e", "GIT_CONFIG_COUNT=1",
             "-e", "GIT_CONFIG_KEY_0=safe.directory",
             "-e", "GIT_CONFIG_VALUE_0=*",
@@ -198,26 +207,44 @@ class BaseScanner(abc.ABC):
         total_bytes = sum(f.stat().st_size for f in repo_path.rglob("*") if f.is_file())
         return commit_count, round(total_bytes / (1024 * 1024), 3)
 
-    def _run_container(self, cmd: List[str], container_name: str) -> RunResult:
+    def image_info(self) -> Dict[str, str]:
+        """Resolved image ID / repo digests, recorded for reproducibility."""
+        try:
+            res = subprocess.run(
+                ["docker", "image", "inspect", "-f", "{{.Id}} {{.RepoDigests}}", self.docker_image],
+                capture_output=True, text=True, timeout=10.0,
+            )
+            info = res.stdout.strip() if res.returncode == 0 else "unavailable"
+        except Exception:
+            info = "unavailable"
+        return {"image": self.docker_image, "resolved": info}
+
+    def _run_container(self, cmd: List[str], container_name: str,
+                       monitor_memory: bool = True) -> RunResult:
         status, exit_code, stdout, stderr = "SUCCESS", 0, "", ""
-        monitor = DockerMemoryMonitor(container_name)
+        monitor = DockerMemoryMonitor(container_name) if monitor_memory else None
         proc = None
+        end: Optional[float] = None
         start = time.perf_counter()
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            monitor.start()
+            if monitor:
+                monitor.start()
             stdout, stderr = proc.communicate(timeout=SCANNER_TIMEOUT_SECONDS)
+            end = time.perf_counter()  # stop the clock BEFORE any cleanup work
             exit_code = proc.returncode
         except subprocess.TimeoutExpired:
+            end = time.perf_counter()
             proc.kill()
             stdout, stderr = proc.communicate()
             status = "TIMEOUT"
         except Exception as e:
+            end = time.perf_counter()
             status, stderr = "ERROR", str(e)
         finally:
-            peak = monitor.stop()
+            peak = monitor.stop() if monitor else 0.0
             subprocess.run(["docker", "rm", "-f", container_name], capture_output=True)
-        duration = time.perf_counter() - start
+        duration = (end if end is not None else time.perf_counter()) - start
 
         if status == "SUCCESS" and exit_code not in self.allowed_exit_codes:
             status = "ERROR"
@@ -230,7 +257,20 @@ class BaseScanner(abc.ABC):
         return raw_file, parsed_file
 
     # ---- public API -----------------------------------------------------
-    def scan(self, repo_path: Path) -> Dict[str, Any]:
+    def measure_baseline(self, runs: int) -> List[float]:
+        """Wall time of an empty invocation (container startup only). First run is
+        discarded as warm-up. Used to report net-of-startup times."""
+        times: List[float] = []
+        for i in range(runs + 1):
+            name = f"bench_{self.name}_base_{uuid.uuid4().hex[:8]}"
+            cmd = ["docker", "run", f"--name={name}", *self._cpu_flags(),
+                   self.docker_image, *self.baseline_args()]
+            res = self._run_container(cmd, name, monitor_memory=False)
+            if i > 0 and res.status == "SUCCESS":
+                times.append(res.duration_sec)
+        return times
+
+    def scan(self, repo_path: Path, monitor_memory: bool = True) -> Dict[str, Any]:
         repo_name = repo_path.name
         abs_repo = repo_path.resolve()
         commits, size_mb = self.get_repo_stats(abs_repo)
@@ -241,7 +281,7 @@ class BaseScanner(abc.ABC):
 
         print(f"[{self.name.upper()}] Scanning '{repo_name}' ({commits} commits, {size_mb} MB)...")
         cmd = self.build_command(abs_repo, report_dir, container_name)
-        run = self._run_container(cmd, container_name)
+        run = self._run_container(cmd, container_name, monitor_memory=monitor_memory)
 
         raw = run.stdout
         report_file = report_dir / "report.json"
@@ -256,7 +296,6 @@ class BaseScanner(abc.ABC):
             findings = self.parse_findings(raw, repo_name)
             parsed_file.write_text(json.dumps(findings, indent=2), encoding="utf-8")
         else:
-            # Never leave a stale findings file from an earlier run lying around.
             parsed_file.unlink(missing_ok=True)
             print(f"{self.name} on {repo_name}: {run.status} (exit {run.exit_code}) "
                   f"stderr: {run.stderr[:300]!r}")
@@ -273,7 +312,12 @@ class BaseScanner(abc.ABC):
             "throughput_commits_per_sec": perf.throughput_commits_sec,
             "throughput_mb_per_sec": perf.throughput_mb_sec,
             "peak_memory_mb": perf.peak_memory_mb,
+            "memory_monitored": monitor_memory,
             "findings_count": len(findings),
             "raw_output_path": str(raw_file),
             "parsed_output_path": str(parsed_file),
         }
+
+
+def median_or_zero(values: List[float]) -> float:
+    return round(statistics.median(values), 3) if values else 0.0

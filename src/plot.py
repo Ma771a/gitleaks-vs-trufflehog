@@ -1,13 +1,19 @@
 import sys
-from pathlib import Path
-from typing import Optional
+from typing import List
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from config import FIGURES_DIR, METRICS_SUMMARY_FILE, PLOT_CONFIG
+from config import (
+    FIGURES_DIR,
+    METRICS_SUMMARY_FILE,
+    PLOT_CONFIG,
+    POOLED_ACCURACY_FILE,
+)
+
+PALETTE = PLOT_CONFIG["palette"]
 
 
 def apply_plot_style():
@@ -24,322 +30,248 @@ def apply_plot_style():
     })
 
 
-def plot_execution_time(df: pd.DataFrame):
-    """Plots Execution Time vs Commit Count across repositories."""
-    synthetic_df = df[df["repository"].str.startswith("synthetic_repo")].copy()
-    if synthetic_df.empty:
-        return
+def _save(name: str, **kwargs) -> None:
+    out_file = FIGURES_DIR / name
+    plt.savefig(out_file, **kwargs)
+    plt.close()
+    print(f"    Generated: {out_file.name}")
 
-    synthetic_df = synthetic_df.sort_values(by="total_commits")
+
+def _synthetic(df: pd.DataFrame) -> pd.DataFrame:
+    return df[df["repository"].str.startswith("synthetic_repo")].copy()
+
+
+def _group_order(df: pd.DataFrame) -> List[str]:
+    groups = list(df["plot_group"].unique())
+    synth = sorted((g for g in groups if g.startswith("synthetic_")), key=lambda g: int(g.split("_")[1]))
+    others = sorted(g for g in groups if not g.startswith("synthetic_"))
+    return synth + others
+
+
+# ------------------------------------------------------------------------------
+# Performance (each synthetic point = median of repeats for one seed's repo;
+# the line/bar = median over seeds with a bootstrap 95% CI)
+# ------------------------------------------------------------------------------
+def plot_execution_time(df: pd.DataFrame):
+    synth = _synthetic(df)
+    if synth.empty:
+        return
+    synth = synth.sort_values("total_commits")
 
     plt.figure(figsize=PLOT_CONFIG["figure_size"], dpi=PLOT_CONFIG["dpi"])
     ax = sns.lineplot(
-        data=synthetic_df,
-        x="total_commits",
-        y="execution_time_sec",
-        hue="scanner",
-        marker="o",
-        linewidth=2.5,
-        markersize=8,
-        palette=PLOT_CONFIG["palette"],
+        data=synth, x="total_commits", y="execution_time_sec", hue="scanner",
+        estimator="median", errorbar=("ci", 95),
+        marker="o", linewidth=2.5, markersize=8, palette=PALETTE,
     )
-
-    ax.set_title("Execution Time Scaling Across Commit History", weight="bold", pad=15)
+    ax.set_title("Execution Time vs Commit History (median over seeds, 95% CI)", weight="bold", pad=15)
     ax.set_xlabel("Number of Commits in History")
-    ax.set_ylabel("Execution Time (seconds)")
+    ax.set_ylabel("Wall-clock time incl. Docker startup (s)")
     plt.legend(title="Scanner")
     plt.tight_layout()
+    _save("execution_time_scaling.png")
 
-    out_file = FIGURES_DIR / "execution_time_scaling.png"
-    plt.savefig(out_file)
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+
+def plot_scaling_loglog(df: pd.DataFrame):
+    """Fits log10(net time) = a + b*log10(commits); b is the scaling exponent.
+    Net time = median time minus empty-container startup. Synthetic repos are tiny,
+    so net time can sit near the noise floor: treat exponents as indicative only
+    and prefer the full-history real repo for strong claims."""
+    synth = _synthetic(df)
+    if synth["total_commits"].nunique() < 3:
+        return
+    synth["y"] = synth["net_time_sec"].clip(lower=1e-3)
+
+    plt.figure(figsize=PLOT_CONFIG["figure_size"], dpi=PLOT_CONFIG["dpi"])
+    ax = plt.gca()
+    for scanner, g in synth.groupby("scanner"):
+        x = g["total_commits"].to_numpy(float)
+        y = g["y"].to_numpy(float)
+        slope, intercept = np.polyfit(np.log10(x), np.log10(y), 1)
+        color = PALETTE.get(scanner)
+        ax.scatter(x, y, alpha=0.45, color=color)
+        xs = np.linspace(x.min(), x.max(), 50)
+        ax.plot(xs, 10 ** (intercept + slope * np.log10(xs)), color=color, linewidth=2.2,
+                label=f"{scanner} (exponent {slope:.2f})")
+        print(f"    Scaling exponent {scanner}: {slope:.2f}")
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_title("Scaling Fit (log-log, net of container startup)", weight="bold", pad=15)
+    ax.set_xlabel("Commits (log)")
+    ax.set_ylabel("Net scan time (s, log)")
+    plt.legend(title="Scanner")
+    plt.tight_layout()
+    _save("scaling_loglog.png")
+
+
+def _tier_bar(df: pd.DataFrame, y: str, title: str, ylabel: str, fname: str):
+    synth = _synthetic(df).sort_values("total_commits")
+    if synth.empty:
+        return
+    plt.figure(figsize=PLOT_CONFIG["figure_size"], dpi=PLOT_CONFIG["dpi"])
+    ax = sns.barplot(
+        data=synth, x="total_commits", y=y, hue="scanner",
+        estimator="median", errorbar=("ci", 95), palette=PALETTE,
+        order=sorted(synth["total_commits"].unique()),
+    )
+    ax.set_title(title, weight="bold", pad=15)
+    ax.set_xlabel("Repository Commit Depth")
+    ax.set_ylabel(ylabel)
+    plt.legend(title="Scanner")
+    plt.tight_layout()
+    _save(fname)
 
 
 def plot_throughput(df: pd.DataFrame):
-    """Plots Commit Throughput (Commits/sec) by Scanner."""
-    synth_df = df[df["repository"].str.startswith("synthetic_repo")].copy()
-    if synth_df.empty:
-        return
+    _tier_bar(df, "throughput_commits_sec", "Scanning Throughput by Commit Depth (median, 95% CI)",
+              "Throughput (Commits / Second)", "throughput_comparison.png")
 
-    plt.figure(figsize=PLOT_CONFIG["figure_size"], dpi=PLOT_CONFIG["dpi"])
-    ax = sns.barplot(
-        data=synth_df,
-        x="repository",
-        y="throughput_commits_sec",
-        hue="scanner",
-        palette=PLOT_CONFIG["palette"],
-    )
 
-    ax.set_title("Scanning Throughput by Repository", weight="bold", pad=15)
-    ax.set_xlabel("Repository")
-    ax.set_ylabel("Throughput (Commits / Second)")
-    plt.xticks(rotation=20, ha="right")
-    plt.legend(title="Scanner")
-    plt.tight_layout()
-
-    out_file = FIGURES_DIR / "throughput_comparison.png"
-    plt.savefig(out_file)
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+def plot_cicd_overhead(df: pd.DataFrame):
+    _tier_bar(df, "cicd_overhead_pct", "CI/CD Pipeline Latency Overhead (120 s baseline pipeline)",
+              "Pipeline Overhead Added (%)", "cicd_overhead.png")
 
 
 def plot_peak_memory(df: pd.DataFrame):
-    """Plots Peak Memory (cgroup RSS) across all repositories."""
+    valid = df[df["peak_memory_mb"] > 0]
+    dropped = len(df) - len(valid)
+    if dropped:
+        print(f"    Note: {dropped} row(s) with 0 MB memory (monitor missed the run) excluded from memory plot.")
+    if valid.empty:
+        return
     plt.figure(figsize=(11, 5), dpi=PLOT_CONFIG["dpi"])
     ax = sns.barplot(
-        data=df,
-        x="repository",
-        y="peak_memory_mb",
-        hue="scanner",
-        palette=PLOT_CONFIG["palette"],
+        data=valid, x="plot_group", y="peak_memory_mb", hue="scanner",
+        estimator="median", errorbar=("ci", 95), palette=PALETTE,
+        order=_group_order(valid),
     )
-
-    ax.set_title("Peak Memory Consumption (cgroup RSS)", weight="bold", pad=15)
-    ax.set_xlabel("Repository")
-    ax.set_ylabel("Peak RAM (MB)")
+    ax.set_title("Peak cgroup Memory (includes page cache)", weight="bold", pad=15)
+    ax.set_xlabel("Repository / Synthetic Tier")
+    ax.set_ylabel("Peak memory (MB)")
     plt.xticks(rotation=20, ha="right")
     plt.legend(title="Scanner")
     plt.tight_layout()
-
-    out_file = FIGURES_DIR / "peak_memory_comparison.png"
-    plt.savefig(out_file)
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+    _save("peak_memory_comparison.png")
 
 
-def plot_accuracy_metrics(df: pd.DataFrame):
-    """Plots Precision, Recall, F1, and F2 scores side-by-side."""
-    valid_df = df[df["ground_truth_secrets"] > 0].copy()
-    if valid_df.empty:
+# ------------------------------------------------------------------------------
+# Accuracy (pooled / micro-averaged, Wilson 95% intervals on precision & recall)
+# ------------------------------------------------------------------------------
+def plot_accuracy_metrics(pooled: pd.DataFrame):
+    valid = pooled.dropna(subset=["recall"])
+    if valid.empty:
         return
+    groups = list(valid["group"].unique())
+    metrics = ["precision", "recall", "f1_score", "f2_score"]
+    labels = ["Precision", "Recall", "F1", "F2"]
 
-    metric_cols = ["precision", "recall", "f1_score", "f2_score"]
-    melted = pd.melt(
-        valid_df,
-        id_vars=["scanner", "repository"],
-        value_vars=metric_cols,
-        var_name="metric",
-        value_name="score",
-    )
-
-    melted["metric"] = melted["metric"].str.replace("_", " ").str.title()
-
-    plt.figure(figsize=(12, 6), dpi=PLOT_CONFIG["dpi"])
-    ax = sns.barplot(
-        data=melted,
-        x="metric",
-        y="score",
-        hue="scanner",
-        palette=PLOT_CONFIG["palette"],
-        errorbar=None,
-    )
-
-    ax.set_title("Accuracy Metrics Comparison (Precision, Recall, F1, F2)", weight="bold", pad=15)
-    ax.set_xlabel("Evaluation Metric")
-    ax.set_ylabel("Score (0.0 - 1.0)")
-    ax.set_ylim(0, 1.15)
-
-    for p in ax.patches:
-        height = p.get_height()
-        if not np.isnan(height) and height > 0:
-            ax.annotate(
-                f"{height:.2f}",
-                (p.get_x() + p.get_width() / 2.0, height),
-                ha="center",
-                va="bottom",
-                fontsize=10,
-                xytext=(0, 3),
-                textcoords="offset points",
-            )
-
-    plt.legend(title="Scanner")
+    fig, axes = plt.subplots(1, len(groups), figsize=(6.5 * len(groups), 6),
+                             dpi=PLOT_CONFIG["dpi"], squeeze=False, sharey=True)
+    for ax, grp in zip(axes[0], groups):
+        sub = valid[valid["group"] == grp].reset_index(drop=True)
+        n = len(sub)
+        width = 0.8 / max(n, 1)
+        x = np.arange(len(metrics))
+        for i, r in sub.iterrows():
+            vals = np.array([0.0 if pd.isna(r[m]) else r[m] for m in metrics])
+            err = np.zeros((2, len(metrics)))
+            for j, m in enumerate(metrics):
+                if m in ("precision", "recall") and not pd.isna(r[f"{m}_ci_low"]):
+                    err[0, j] = max(vals[j] - r[f"{m}_ci_low"], 0.0)
+                    err[1, j] = max(r[f"{m}_ci_high"] - vals[j], 0.0)
+            pos = x + (i - (n - 1) / 2) * width
+            ax.bar(pos, vals, width, yerr=err, capsize=4, label=r["scanner"], color=PALETTE.get(r["scanner"]))
+            for p, v in zip(pos, vals):
+                ax.annotate(f"{v:.2f}", (p, v), ha="center", va="bottom", fontsize=9,
+                            xytext=(0, 12), textcoords="offset points")
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels)
+        ax.set_ylim(0, 1.2)
+        gt = int(sub["ground_truth_secrets"].iloc[0])
+        ax.set_title(f"{grp}\n(n={gt} secrets)", weight="bold")
+        ax.legend(title="Scanner")
+    axes[0][0].set_ylabel("Score (0.0 - 1.0); whiskers = Wilson 95% CI")
+    plt.suptitle("Accuracy Metrics (pooled TP/FP/FN)", y=1.02, weight="bold")
     plt.tight_layout()
-
-    out_file = FIGURES_DIR / "accuracy_comparison.png"
-    plt.savefig(out_file)
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+    _save("accuracy_comparison.png", bbox_inches="tight")
 
 
-def plot_findings_breakdown(df: pd.DataFrame):
-    """Plots absolute True Positives, False Positives, and False Negatives counts."""
-    # Prioritize benchmark repos and sample synthetic tiers
-    selected_repos = [
-        "owasp-wrongsecrets",
-        "flask-sample",
-        "synthetic_repo_1000_commits",
-        "synthetic_repo_200_commits",
-    ]
-    subset = df[df["repository"].isin(selected_repos)].copy()
-    if subset.empty:
-        subset = df.copy()
-
-    melted = pd.melt(
-        subset,
-        id_vars=["scanner", "repository"],
-        value_vars=["tp", "fp", "fn"],
-        var_name="outcome",
-        value_name="count",
-    )
-    melted["outcome"] = melted["outcome"].str.upper() 
-    melted["label"] = melted["scanner"].str.capitalize() + "\n(" + melted["repository"] + ")"
-
-    palette_outcomes = {"TP": "#2ca02c", "FP": "#d62728", "FN": "#7f7f7f"}
+def plot_findings_breakdown(pooled: pd.DataFrame):
+    if pooled.empty:
+        return
+    melted = pd.melt(pooled, id_vars=["scanner", "group"], value_vars=["tp", "fp", "fn"],
+                     var_name="outcome", value_name="count")
+    melted["outcome"] = melted["outcome"].str.upper()
+    melted["label"] = melted["scanner"].str.capitalize() + "\n(" + melted["group"] + ")"
 
     plt.figure(figsize=(13, 6), dpi=PLOT_CONFIG["dpi"])
-    ax = sns.barplot(
-        data=melted,
-        x="label",
-        y="count",
-        hue="outcome",
-        palette=palette_outcomes,
-    )
-
-    ax.set_title("Findings Breakdown (TP vs. FP vs. FN)", weight="bold", pad=15)
-    ax.set_xlabel("Scanner & Target Repository")
+    ax = sns.barplot(data=melted, x="label", y="count", hue="outcome",
+                     palette={"TP": "#2ca02c", "FP": "#d62728", "FN": "#7f7f7f"})
+    ax.set_title("Findings Breakdown (TP vs. FP vs. FN, pooled)", weight="bold", pad=15)
+    ax.set_xlabel("Scanner & Target")
     ax.set_ylabel("Count")
     plt.xticks(rotation=20, ha="right")
     plt.legend(title="Outcome Category")
     plt.tight_layout()
-
-    out_file = FIGURES_DIR / "findings_breakdown.png"
-    plt.savefig(out_file)
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+    _save("findings_breakdown.png")
 
 
-def plot_confusion_matrices(df: pd.DataFrame, target_repo: str = "owasp-wrongsecrets"):
-    """Plots side-by-side 2x2 confusion matrix heatmaps for Gitleaks and TruffleHog."""
-    repo_df = df[df["repository"] == target_repo].copy()
+def plot_confusion_matrices(pooled: pd.DataFrame, target_group: str = "owasp-wrongsecrets"):
+    repo_df = pooled[pooled["group"] == target_group]
     if repo_df.empty:
         return
 
-    scanners = ["gitleaks", "trufflehog"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 5), dpi=PLOT_CONFIG["dpi"])
-
-    for idx, scanner in enumerate(scanners):
+    for idx, scanner in enumerate(["gitleaks", "trufflehog"]):
         row = repo_df[repo_df["scanner"] == scanner]
         if row.empty:
             continue
-
-        tp = int(row["tp"].values[0])
-        fp = int(row["fp"].values[0])
-        fn = int(row["fn"].values[0])
-
-        matrix_data = np.array([
-            [tp, fn],
-            [fp, 0],
-        ])
-
-        annot = np.array([
-            [f"TP\n{tp}", f"FN\n{fn}"],
-            [f"FP\n{fp}", "TN\nN/A*"],
-        ])
-
-        cmap = "Blues" if scanner == "gitleaks" else "Oranges"
-
-        sns.heatmap(
-            matrix_data,
-            annot=annot,
-            fmt="",
-            cmap=cmap,
-            cbar=False,
-            ax=axes[idx],
-            linewidths=2,
-            linecolor="white",
-            annot_kws={"size": 13, "weight": "bold"},
-        )
-
-        axes[idx].set_title(f"{scanner.upper()} ({target_repo})", weight="bold", pad=12)
+        tp, fp, fn = (int(row[c].values[0]) for c in ("tp", "fp", "fn"))
+        matrix_data = np.array([[tp, fn], [fp, 0]])
+        annot = np.array([[f"TP\n{tp}", f"FN\n{fn}"], [f"FP\n{fp}", "TN\nN/A*"]])
+        sns.heatmap(matrix_data, annot=annot, fmt="", cmap="Blues" if scanner == "gitleaks" else "Oranges",
+                    cbar=False, ax=axes[idx], linewidths=2, linecolor="white",
+                    annot_kws={"size": 13, "weight": "bold"})
+        axes[idx].set_title(f"{scanner.upper()} ({target_group})", weight="bold", pad=12)
         axes[idx].set_xticklabels(["Alert (Positive)", "No Alert (Negative)"], weight="semibold")
         axes[idx].set_yticklabels(["Actual Secret", "Actual Non-Secret"], rotation=0, weight="semibold")
         axes[idx].set_xlabel("Scanner Output")
         axes[idx].set_ylabel("Ground Truth")
 
-    plt.suptitle(
-        f"Confusion Matrix Comparison: {target_repo}\n(*TN omitted due to non-secret search space size)",
-        fontsize=12,
-        y=1.03,
-        style="italic",
-    )
+    plt.suptitle(f"Confusion Matrix Comparison: {target_group}\n(*TN omitted due to non-secret search space size)",
+                 fontsize=12, y=1.03, style="italic")
     plt.tight_layout()
-
-    out_file = FIGURES_DIR / f"confusion_matrix_{target_repo}.png"
-    plt.savefig(out_file, bbox_inches="tight")
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+    _save(f"confusion_matrix_{target_group}.png", bbox_inches="tight")
 
 
-def plot_precision_recall_scatter(df: pd.DataFrame):
-    """Plots Precision vs. Recall across all evaluated repositories."""
-    valid_df = df.dropna(subset=["precision", "recall"]).copy()
-    if valid_df.empty:
+def plot_precision_recall_scatter(pooled: pd.DataFrame):
+    valid = pooled.dropna(subset=["precision", "recall"])
+    if valid.empty:
         return
-
     plt.figure(figsize=(9, 6), dpi=PLOT_CONFIG["dpi"])
-    ax = sns.scatterplot(
-        data=valid_df,
-        x="precision",
-        y="recall",
-        hue="scanner",
-        style="repository",
-        s=160,
-        palette=PLOT_CONFIG["palette"],
-    )
-
+    ax = sns.scatterplot(data=valid, x="precision", y="recall", hue="scanner", style="group",
+                         s=160, palette=PALETTE)
     pad = 0.05
-    ax.set_xlim(max(0.0, valid_df["precision"].min() - pad), 1.0 + pad)
-    ax.set_ylim(max(0.0, valid_df["recall"].min() - pad), 1.0 + pad)
-    ax.set_title("Precision vs. Recall Trade-Off", weight="bold", pad=15)
+    ax.set_xlim(max(0.0, valid["precision"].min() - pad), 1.0 + pad)
+    ax.set_ylim(max(0.0, valid["recall"].min() - pad), 1.0 + pad)
+    ax.set_title("Precision vs. Recall Trade-Off (pooled)", weight="bold", pad=15)
     ax.set_xlabel("Precision (Lower False Positives →)")
     ax.set_ylabel("Recall / Detection Rate (Lower Misses →)")
     ax.axline((0, 0), slope=1, color="grey", linestyle="--", alpha=0.4)
     plt.legend(bbox_to_anchor=(1.03, 1), loc="upper left")
     plt.tight_layout()
-
-    out_file = FIGURES_DIR / "precision_vs_recall_scatter.png"
-    plt.savefig(out_file, bbox_inches="tight")
-    plt.close()
-    print(f"    Generated: {out_file.name}")
-
-
-def plot_cicd_overhead(df: pd.DataFrame):
-    """Plots CI/CD latency overhead percentage."""
-    synthetic_df = df[df["repository"].str.startswith("synthetic_repo")].copy()
-    if synthetic_df.empty:
-        return
-
-    synthetic_df = synthetic_df.sort_values(by="total_commits")
-
-    plt.figure(figsize=PLOT_CONFIG["figure_size"], dpi=PLOT_CONFIG["dpi"])
-    ax = sns.barplot(
-        data=synthetic_df,
-        x="total_commits",
-        y="cicd_overhead_pct",
-        hue="scanner",
-        palette=PLOT_CONFIG["palette"],
-    )
-
-    ax.set_title("CI/CD Pipeline Latency Overhead (%)", weight="bold", pad=15)
-    ax.set_xlabel("Repository Commit Depth")
-    ax.set_ylabel("Pipeline Overhead Added (%)")
-    plt.legend(title="Scanner")
-    plt.tight_layout()
-
-    out_file = FIGURES_DIR / "cicd_overhead.png"
-    plt.savefig(out_file)
-    plt.close()
-    print(f"    Generated: {out_file.name}")
+    _save("precision_vs_recall_scatter.png", bbox_inches="tight")
 
 
 def main():
-    if not METRICS_SUMMARY_FILE.exists():
-        print(f"Cannot generate plots: '{METRICS_SUMMARY_FILE}' not found.")
+    if not METRICS_SUMMARY_FILE.exists() or not POOLED_ACCURACY_FILE.exists():
+        print("Cannot generate plots: metrics files not found.")
         print("Please run: 'make evaluate' first.")
         sys.exit(1)
 
     df = pd.read_csv(METRICS_SUMMARY_FILE)
+    pooled = pd.read_csv(POOLED_ACCURACY_FILE)
     if df.empty:
         print("Metrics summary is empty. No data to plot.")
         sys.exit(1)
@@ -347,17 +279,16 @@ def main():
     apply_plot_style()
     print(f"Generating report figures in '{FIGURES_DIR}'...")
 
-    # Scaling & Performance
     plot_execution_time(df)
+    plot_scaling_loglog(df)
     plot_throughput(df)
     plot_peak_memory(df)
     plot_cicd_overhead(df)
 
-    # Accuracy & Error Analysis
-    plot_accuracy_metrics(df)
-    plot_findings_breakdown(df)
-    plot_precision_recall_scatter(df)
-    plot_confusion_matrices(df, target_repo="owasp-wrongsecrets")
+    plot_accuracy_metrics(pooled)
+    plot_findings_breakdown(pooled)
+    plot_precision_recall_scatter(pooled)
+    plot_confusion_matrices(pooled, target_group="owasp-wrongsecrets")
 
     print(f"\nAll figures successfully saved to '{FIGURES_DIR}'.")
 

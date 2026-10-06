@@ -11,6 +11,8 @@ class TrufflehogScanner(BaseScanner):
         super().__init__("trufflehog", DOCKER_IMAGES["trufflehog"])
 
     def scanner_args(self, report_dir: Path) -> List[str]:
+        # --no-verification disables live credential checks (TruffleHog's main
+        # precision feature). State this in the write-up.
         return ["git", f"file://{CONTAINER_TARGET_MOUNT}", "--json", "--no-verification"]
 
     def parse_findings(self, raw_output: str, repo_name: str) -> List[Dict[str, Any]]:

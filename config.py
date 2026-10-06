@@ -1,4 +1,6 @@
+import os
 from pathlib import Path
+from typing import Optional
 
 # ==============================================================================
 # 1. Base Directories & Paths
@@ -15,7 +17,10 @@ GROUND_TRUTH_FILE = DATA_DIR / "ground_truth.json"
 RESULTS_DIR = BASE_DIR / "results"
 RAW_RESULTS_DIR = RESULTS_DIR / "raw"
 PARSED_RESULTS_DIR = RESULTS_DIR / "parsed"
+BENCHMARK_RUNS_FILE = RESULTS_DIR / "benchmark_runs.json"
 METRICS_SUMMARY_FILE = RESULTS_DIR / "metrics_summary.csv"
+POOLED_ACCURACY_FILE = RESULTS_DIR / "pooled_accuracy.csv"
+PAIRED_TESTS_FILE = RESULTS_DIR / "paired_tests.json"
 
 # Output Figures Path
 FIGURES_DIR = BASE_DIR / "figures"
@@ -37,8 +42,8 @@ for directory in [
 # 2. Docker & Scanner Execution Settings
 # ==============================================================================
 DOCKER_IMAGES = {
-    "gitleaks": "zricethezav/gitleaks:latest",
-    "trufflehog": "trufflesecurity/trufflehog:latest",
+    "gitleaks": os.environ.get("GITLEAKS_IMAGE", "zricethezav/gitleaks:latest"),
+    "trufflehog": os.environ.get("TRUFFLEHOG_IMAGE", "trufflesecurity/trufflehog:latest"),
 }
 
 # Subprocess timeout in seconds per repository run (prevents hanging)
@@ -47,12 +52,28 @@ SCANNER_TIMEOUT_SECONDS = 600
 # Container volume mount path inside the Docker container
 CONTAINER_TARGET_MOUNT = "/repo"
 
+# Pin CPUs given to each scanner container (e.g. "2"). None = unrestricted.
+# TruffleHog is heavily parallel, so unrestricted results depend on host cores.
+DOCKER_CPU_LIMIT: Optional[str] = os.environ.get("DOCKER_CPU_LIMIT") or None
+
 
 # ==============================================================================
-# 3. Synthetic Dataset Generation Parameters
+# 3. Measurement Protocol
 # ==============================================================================
-# Test repositories of varying commit depths to evaluate scalability & throughput
-COMMIT_DEPTH_TIERS = [50, 200, 500, 1000]
+WARMUP_RUNS = 1
+MEASURED_RUNS = 5
+SHUFFLE_SEED = 1234
+
+# Empty-container runs used to estimate fixed Docker startup cost per scanner.
+BASELINE_RUNS = 5
+
+
+# ==============================================================================
+# 4. Synthetic Dataset Generation Parameters
+# ==============================================================================
+# More tiers -> a usable scaling fit. Several seeds -> variance across datasets.
+COMMIT_DEPTH_TIERS = [50, 100, 200, 500, 1000, 2000]
+SYNTHETIC_SEEDS = [42, 43, 44, 45, 46]
 
 # Percentage chance that a generated commit contains a secret vs harmless code
 SECRET_INJECTION_PROBABILITY = 0.20
@@ -60,14 +81,20 @@ SECRET_INJECTION_PROBABILITY = 0.20
 # Percentage chance of injecting high-entropy non-secret strings (to test False Positives)
 DISTRACTOR_INJECTION_PROBABILITY = 0.15
 
-# Deterministic random seed for reproducibility
-RANDOM_SEED = 42
+# Chance per commit that a previously leaked secret is removed in a later commit.
+# Such secrets are absent at HEAD and can only be found by history scanning.
+DELETION_PROBABILITY = 0.05
+
+# Kept for backwards compatibility with older scripts.
+RANDOM_SEED = SYNTHETIC_SEEDS[0]
+
+# Repos used ONLY for performance (no trustworthy ground truth for their history).
+PERFORMANCE_ONLY_REPOS = {"flask-history"}
 
 
 # ==============================================================================
-# 4. Secret Templates & Distractors
+# 5. Secret Templates & Distractors
 # ==============================================================================
-# Known regex patterns and structural formats supported by both Gitleaks and TruffleHog
 SECRET_PATTERNS = {
     "aws_access_key": {
         "length": 16,
@@ -101,7 +128,7 @@ DISTRACTOR_PATTERNS = [
 
 
 # ==============================================================================
-# 5. Visualization & Plot Settings
+# 6. Visualization & Plot Settings
 # ==============================================================================
 PLOT_CONFIG = {
     "figure_size": (10, 6),
