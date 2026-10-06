@@ -151,12 +151,12 @@ def build_synthetic_repo(repo_name: str, total_commits: int) -> Tuple[Path, List
 
 
 def main():
-    print(f"[*] Setting random seed: {RANDOM_SEED}")
+    print(f"Setting random seed: {RANDOM_SEED}")
     random.seed(RANDOM_SEED)
 
     all_ground_truth: List[Dict] = []
 
-    print(f"[*] Generating {len(COMMIT_DEPTH_TIERS)} synthetic repositories...")
+    print(f"Generating {len(COMMIT_DEPTH_TIERS)} synthetic repositories...")
     for depth in tqdm(COMMIT_DEPTH_TIERS, desc="Repositories"):
         repo_name = f"synthetic_repo_{depth}_commits"
         _, entries = build_synthetic_repo(repo_name, total_commits=depth)
@@ -167,8 +167,8 @@ def main():
     with open(GROUND_TRUTH_FILE, "w", encoding="utf-8") as f:
         json.dump(all_ground_truth, f, indent=2)
 
-    print(f"\n[✓] Synthetic datasets successfully created in '{SYNTHETIC_DATA_DIR}'")
-    print(f"[✓] Ground truth saved to '{GROUND_TRUTH_FILE}'")
+    print(f"\nSynthetic datasets successfully created in '{SYNTHETIC_DATA_DIR}'")
+    print(f"Ground truth saved to '{GROUND_TRUTH_FILE}'")
     print(f"    Total secrets injected across all tiers: {len(all_ground_truth)}")
 
 

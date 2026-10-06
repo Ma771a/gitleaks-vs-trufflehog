@@ -53,7 +53,7 @@ def plot_execution_time(df: pd.DataFrame):
     out_file = FIGURES_DIR / "execution_time_scaling.png"
     plt.savefig(out_file)
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_throughput(df: pd.DataFrame):
@@ -81,7 +81,7 @@ def plot_throughput(df: pd.DataFrame):
     out_file = FIGURES_DIR / "throughput_comparison.png"
     plt.savefig(out_file)
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_peak_memory(df: pd.DataFrame):
@@ -105,7 +105,7 @@ def plot_peak_memory(df: pd.DataFrame):
     out_file = FIGURES_DIR / "peak_memory_comparison.png"
     plt.savefig(out_file)
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_accuracy_metrics(df: pd.DataFrame):
@@ -159,7 +159,7 @@ def plot_accuracy_metrics(df: pd.DataFrame):
     out_file = FIGURES_DIR / "accuracy_comparison.png"
     plt.savefig(out_file)
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_findings_breakdown(df: pd.DataFrame):
@@ -178,18 +178,14 @@ def plot_findings_breakdown(df: pd.DataFrame):
     melted = pd.melt(
         subset,
         id_vars=["scanner", "repository"],
-        value_vars=["true_positives (TP)", "false_positives (FP)", "false_negatives (FN)"],
+        value_vars=["tp", "fp", "fn"],
         var_name="outcome",
         value_name="count",
     )
-    melted["outcome"] = melted["outcome"].str.replace(r"\s*\(.*\)", "", regex=True).str.title()
+    melted["outcome"] = melted["outcome"].str.upper() 
     melted["label"] = melted["scanner"].str.capitalize() + "\n(" + melted["repository"] + ")"
 
-    palette_outcomes = {
-        "True_Positives": "#2ca02c",   # Green
-        "False_Positives": "#d62728",  # Red
-        "False_Negatives": "#7f7f7f",  # Gray
-    }
+    palette_outcomes = {"TP": "#2ca02c", "FP": "#d62728", "FN": "#7f7f7f"}
 
     plt.figure(figsize=(13, 6), dpi=PLOT_CONFIG["dpi"])
     ax = sns.barplot(
@@ -210,7 +206,7 @@ def plot_findings_breakdown(df: pd.DataFrame):
     out_file = FIGURES_DIR / "findings_breakdown.png"
     plt.savefig(out_file)
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_confusion_matrices(df: pd.DataFrame, target_repo: str = "owasp-wrongsecrets"):
@@ -227,9 +223,9 @@ def plot_confusion_matrices(df: pd.DataFrame, target_repo: str = "owasp-wrongsec
         if row.empty:
             continue
 
-        tp = int(row["true_positives (TP)"].values[0])
-        fp = int(row["false_positives (FP)"].values[0])
-        fn = int(row["false_negatives (FN)"].values[0])
+        tp = int(row["tp"].values[0])
+        fp = int(row["fp"].values[0])
+        fn = int(row["fn"].values[0])
 
         matrix_data = np.array([
             [tp, fn],
@@ -272,7 +268,7 @@ def plot_confusion_matrices(df: pd.DataFrame, target_repo: str = "owasp-wrongsec
     out_file = FIGURES_DIR / f"confusion_matrix_{target_repo}.png"
     plt.savefig(out_file, bbox_inches="tight")
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_precision_recall_scatter(df: pd.DataFrame):
@@ -292,8 +288,9 @@ def plot_precision_recall_scatter(df: pd.DataFrame):
         palette=PLOT_CONFIG["palette"],
     )
 
-    ax.set_xlim(0.25, 1.05)
-    ax.set_ylim(0.20, 1.05)
+    pad = 0.05
+    ax.set_xlim(max(0.0, valid_df["precision"].min() - pad), 1.0 + pad)
+    ax.set_ylim(max(0.0, valid_df["recall"].min() - pad), 1.0 + pad)
     ax.set_title("Precision vs. Recall Trade-Off", weight="bold", pad=15)
     ax.set_xlabel("Precision (Lower False Positives →)")
     ax.set_ylabel("Recall / Detection Rate (Lower Misses →)")
@@ -304,7 +301,7 @@ def plot_precision_recall_scatter(df: pd.DataFrame):
     out_file = FIGURES_DIR / "precision_vs_recall_scatter.png"
     plt.savefig(out_file, bbox_inches="tight")
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def plot_cicd_overhead(df: pd.DataFrame):
@@ -333,7 +330,7 @@ def plot_cicd_overhead(df: pd.DataFrame):
     out_file = FIGURES_DIR / "cicd_overhead.png"
     plt.savefig(out_file)
     plt.close()
-    print(f"    [✓] Generated: {out_file.name}")
+    print(f"    Generated: {out_file.name}")
 
 
 def main():

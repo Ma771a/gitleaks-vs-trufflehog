@@ -16,18 +16,6 @@ BENCHMARK_REPOSITORIES: List[Dict[str, str]] = [
         "name": "owasp-wrongsecrets",
         "url": "https://github.com/OWASP/wrongsecrets.git",
         "branch": "master",
-        # FIX: the ground truth secret values in benchmark_manifest.py were recorded
-        # against this exact commit. wrongsecrets is an actively maintained repo --
-        # cloning "master" without pinning fetches whatever is currently at HEAD,
-        # which drifts over time and stops matching the hardcoded ground truth
-        # (symptom: scanners find real secrets, but 0 of them match, because the
-        # actual secret strings/paths have changed upstream). Pinning here and
-        # actually checking it out keeps the benchmark reproducible.
-        # This commit must exist and be reachable on the remote -- verify with
-        # `git ls-remote https://github.com/OWASP/wrongsecrets.git <sha>` before
-        # changing it. The previous pin was unreachable (likely rewritten/squashed
-        # upstream history) and ground truth had already drifted from it -- see
-        # benchmark_manifest.py for the corrected values matching THIS commit.
         "commit": "0beb10edef918533dd7a6b01045e163d53caa701",
         "description": "OWASP vulnerable application with deliberate secret leaks",
     },
@@ -91,7 +79,7 @@ def fetch_repository(repo_info: Dict[str, str]) -> None:
                 current_sha = existing_repo.head.commit.hexsha
                 if current_sha != pinned_commit:
                     print(
-                        f"[!] '{repo_name}' exists but is at {current_sha[:8]}, "
+                        f"'{repo_name}' exists but is at {current_sha[:8]}, "
                         f"expected pinned commit {pinned_commit[:8]}. Re-cloning."
                     )
                     shutil.rmtree(target_dir)
@@ -99,7 +87,7 @@ def fetch_repository(repo_info: Dict[str, str]) -> None:
                     print(f"[-] '{repo_name}' already exists at pinned commit {pinned_commit[:8]}. Skipping.")
                     return
             except Exception:
-                print(f"[!] '{repo_name}' exists but could not be verified. Re-cloning.")
+                print(f"'{repo_name}' exists but could not be verified. Re-cloning.")
                 shutil.rmtree(target_dir)
         else:
             print(f"[-] '{repo_name}' already exists in '{target_dir}'. Skipping.")
@@ -110,7 +98,7 @@ def fetch_repository(repo_info: Dict[str, str]) -> None:
     target_dir.mkdir(parents=True, exist_ok=True)
 
     label = f"{branch} @ depth=1" if not pinned_commit else f"pinned {pinned_commit[:8]} @ depth=1"
-    print(f"\n[+] Cloning '{repo_name}' ({label})...")
+    print(f"\nCloning '{repo_name}' ({label})...")
 
     progress = CloneProgress(desc=f"    {repo_name}")
     try:
@@ -131,23 +119,23 @@ def fetch_repository(repo_info: Dict[str, str]) -> None:
 
         actual_sha = repo.head.commit.hexsha
         if pinned_commit and actual_sha != pinned_commit:
-            print(f"    [!] WARNING: expected {pinned_commit[:8]} but got {actual_sha[:8]}")
+            print(f"    WARNING: expected {pinned_commit[:8]} but got {actual_sha[:8]}")
 
         commit_count = len(list(repo.iter_commits()))
         size_mb = get_repo_size_mb(target_dir)
 
-        print(f"    [✓] Ready: {actual_sha[:8]} | Commits: {commit_count} | Size: {size_mb} MB")
+        print(f"    Ready: {actual_sha[:8]} | Commits: {commit_count} | Size: {size_mb} MB")
 
     except Exception as e:
         progress.pbar.close()
-        print(f"[!] Error fetching repository '{repo_name}': {e}")
+        print(f"Error fetching repository '{repo_name}': {e}")
         if target_dir.exists():
             shutil.rmtree(target_dir)
 
 
 def main():
     BENCHMARK_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[*] Preparing {len(BENCHMARK_REPOSITORIES)} benchmark repositories in '{BENCHMARK_DATA_DIR}'...")
+    print(f"Preparing {len(BENCHMARK_REPOSITORIES)} benchmark repositories in '{BENCHMARK_DATA_DIR}'...")
 
     for repo_info in BENCHMARK_REPOSITORIES:
         fetch_repository(repo_info)
@@ -157,7 +145,7 @@ def main():
     with open(manifest_file, "w", encoding="utf-8") as f:
         json.dump(BENCHMARK_GROUND_TRUTH, f, indent=2)
 
-    print(f"\n[✓] Benchmark ground truth saved to '{manifest_file}' ({len(BENCHMARK_GROUND_TRUTH)} secrets recorded)")
+    print(f"\nBenchmark ground truth saved to '{manifest_file}' ({len(BENCHMARK_GROUND_TRUTH)} secrets recorded)")
     print("All benchmark repositories ready.")
 
 

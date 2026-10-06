@@ -11,7 +11,6 @@ from config import (
     DATA_DIR,
     GROUND_TRUTH_FILE,
     METRICS_SUMMARY_FILE,
-    PARSED_RESULTS_DIR,
     RESULTS_DIR,
 )
 from src.evaluation.metrics import calculate_accuracy_suite, compute_cicd_overhead
@@ -139,67 +138,63 @@ def is_out_of_scope(repo_name: str, path: str) -> bool:
     return any(m in path for m in OUT_OF_SCOPE_MARKERS)
 
 def evaluate() -> pd.DataFrame:
-    """Evaluates all parsed findings against ground truth and compiles metrics."""
+    """Evaluates all successful scan runs against ground truth."""
     ground_truth_by_repo = load_ground_truth()
 
-    benchmark_meta_file = RESULTS_DIR / "benchmark_runs.json"
-    benchmark_meta: Dict[str, Dict[str, Any]] = {}
-    if benchmark_meta_file.exists():
-        with open(benchmark_meta_file, "r", encoding="utf-8") as f:
-            runs_list = json.load(f)
-            for item in runs_list:
-                key = f"{item['scanner']}_{item['repo_name']}"
-                benchmark_meta[key] = item
+    runs_file = RESULTS_DIR / "benchmark_runs.json"
+    if not runs_file.exists():
+        print("No benchmark_runs.json found. Please run benchmark first.")
+        return pd.DataFrame()
+    with open(runs_file, "r", encoding="utf-8") as f:
+        runs = json.load(f)
 
     summary_rows = []
-    finding_files = list(PARSED_RESULTS_DIR.glob("*_findings.json"))
+    skipped = []
 
-    for fpath in finding_files:
-        parts = fpath.name.replace("_findings.json", "").split("_", 1)
-        if len(parts) != 2:
+    for run in runs:
+        scanner_name, repo_name = run["scanner"], run["repo_name"]
+
+        # A timed-out / crashed scan is NOT "found nothing". Exclude it explicitly.
+        if run.get("status") != "SUCCESS":
+            skipped.append(f"{scanner_name} on {repo_name}: {run.get('status')}")
             continue
-        scanner_name, repo_name = parts[0], parts[1]
 
-        with open(fpath, "r", encoding="utf-8") as f:
+        with open(run["parsed_output_path"], "r", encoding="utf-8") as f:
             findings = json.load(f)
 
         gt_secrets = ground_truth_by_repo.get(repo_name, [])
-        in_scope = [f for f in findings if not is_out_of_scope(repo_name, f.get("file_path", ""))]
-        out_of_scope = len(findings) - len(in_scope)
+        in_scope = [x for x in findings if not is_out_of_scope(repo_name, x.get("file_path", ""))]
         tp, fp, fn = match_findings(gt_secrets, in_scope)
-
         acc = calculate_accuracy_suite(tp, fp, fn)
-
-        meta_key = f"{scanner_name}_{repo_name}"
-        meta = benchmark_meta.get(meta_key, {})
-        exec_time = meta.get("execution_time_sec", 0.0)
+        exec_time = run.get("execution_time_sec", 0.0)
 
         row = {
             "scanner": scanner_name,
             "repository": repo_name,
-            "total_commits": meta.get("total_commits", 0),
-            "repo_size_mb": meta.get("repo_size_mb", 0.0),
+            "total_commits": run.get("total_commits", 0),
+            "repo_size_mb": run.get("repo_size_mb", 0.0),
             "execution_time_sec": exec_time,
-            "throughput_commits_sec": meta.get("throughput_commits_per_sec", 0.0),
-            "peak_memory_mb": meta.get("peak_memory_mb", 0.0),
+            "throughput_commits_sec": run.get("throughput_commits_per_sec", 0.0),
+            "peak_memory_mb": run.get("peak_memory_mb", 0.0),
             "cicd_overhead_pct": compute_cicd_overhead(exec_time),
             "ground_truth_secrets": len(gt_secrets),
             "detected_findings": len(findings),
-            "out_of_scope_findings": out_of_scope,
-            "true_positives (TP)": acc.tp,
-            "false_positives (FP)": acc.fp,
-            "false_negatives (FN)": acc.fn,
-            "precision": acc.precision,
-            "recall": acc.recall,
-            "f1_score": acc.f1_score,
-            "f2_score": acc.f2_score,
+            "out_of_scope_findings": len(findings) - len(in_scope),
+            "tp": acc.tp, "fp": acc.fp, "fn": acc.fn,
+            "precision": acc.precision, "recall": acc.recall,
+            "f1_score": acc.f1_score, "f2_score": acc.f2_score,
         }
-        if not gt_secrets:
+        if not gt_secrets:  # clean baseline: recall/F-scores are undefined
             row["precision"] = row["recall"] = row["f1_score"] = row["f2_score"] = float("nan")
         summary_rows.append(row)
 
-    df = pd.DataFrame(summary_rows)
+    if skipped:
+        print("\nExcluded from metrics (scan did not succeed):")
+        for s in skipped:
+            print(f"    - {s}")
 
+    df = pd.DataFrame(summary_rows)
+    
     if not df.empty:
         df = df.sort_values(by=["repository", "scanner"]).reset_index(drop=True)
         df.to_csv(METRICS_SUMMARY_FILE, index=False)
@@ -209,14 +204,9 @@ def evaluate() -> pd.DataFrame:
         print("=" * 95)
         table_cols = [
             "scanner", "repository", "execution_time_sec",
-            "throughput_commits_sec", "peak_memory_mb", "TP", "FP", "FN", "precision", "recall", "f2_score"
+            "throughput_commits_sec", "peak_memory_mb", "tp", "fp", "fn", "precision", "recall", "f2_score"
         ]
-        display_df = df.rename(columns={
-            "true_positives (TP)": "TP",
-            "false_positives (FP)": "FP",
-            "false_negatives (FN)": "FN",
-        })
-        print(tabulate(display_df[table_cols], headers="keys", tablefmt="grid", showindex=False))
+        print(tabulate(df[table_cols], headers="keys", tablefmt="grid", showindex=False))
         print(f"\nFull evaluation metrics exported to: {METRICS_SUMMARY_FILE}")
     else:
         print("No findings evaluated. Please run benchmark first.")

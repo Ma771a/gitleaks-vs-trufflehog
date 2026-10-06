@@ -45,15 +45,15 @@ help:
 # ------------------------------------------------------------------------------
 check-docker:
 	@echo "==> Checking Docker daemon..."
-	@which docker > /dev/null 2>&1 || (echo "[!] Error: 'docker' CLI is not installed." && exit 1)
-	@docker info > /dev/null 2>&1 || (echo "[!] Error: Docker daemon is not running. Please start Docker." && exit 1)
-	@echo "    [✓] Docker daemon is running."
+	@which docker > /dev/null 2>&1 || (echo "Error: 'docker' CLI is not installed." && exit 1)
+	@docker info > /dev/null 2>&1 || (echo "Error: Docker daemon is not running. Please start Docker." && exit 1)
+	@echo "    Docker daemon is running."
 
 pull-images: check-docker
 	@echo "==> Pulling scanner Docker images..."
 	@docker pull $(GITLEAKS_IMG)
 	@docker pull $(TRUFFLEHOG_IMG)
-	@echo "    [✓] Docker images are up to date."
+	@echo "    Docker images are up to date."
 
 # ------------------------------------------------------------------------------
 # 2. Virtual Environment Setup
@@ -66,7 +66,7 @@ $(VENV)/.installed: requirements.txt
 	@$(PIP) install --upgrade pip
 	@$(PIP) install -r requirements.txt
 	@touch $(VENV)/.installed
-	@echo "    [✓] Python dependencies installed successfully."
+	@echo "    Python dependencies installed successfully."
 
 # ------------------------------------------------------------------------------
 # 3. Pipeline Stages
@@ -105,9 +105,9 @@ clean:
 	        $(RESULTS_DIR)/* \
 	        $(FIGURES_DIR)/*
 	@find . -type d -name "__pycache__" -exec rm -rf {} +
-	@echo "    [✓] Clean complete."
+	@echo "    Clean complete."
 
 clean-all: clean
 	@echo "==> Removing virtual environment..."
 	@rm -rf $(VENV)
-	@echo "    [✓] Full reset complete."
+	@echo "    Full reset complete."
