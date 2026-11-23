@@ -34,6 +34,16 @@ class GitleaksScanner(BaseScanner):
             "--redact=0",
         ]
 
+    def local_scanner_args(self, repo_path: Path, report_dir: Path) -> List[str]:
+        report_file = report_dir / "report.json"
+        return [
+            "git", str(repo_path),
+            "--report-format=json",
+            f"--report-path={str(report_file)}",
+            "--no-banner",
+            "--redact=0",
+        ]
+
     def parse_findings(self, raw_output: str, repo_name: str) -> List[Dict[str, Any]]:
         if not raw_output.strip():
             return []

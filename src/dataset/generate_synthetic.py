@@ -1,6 +1,7 @@
 import json
 import random
 import shutil
+import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -20,6 +21,32 @@ from config import (
     SYNTHETIC_DATA_DIR,
     SYNTHETIC_SEEDS,
 )
+
+BASE62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def base62_encode(num: int, length: int = 6) -> str:
+    """Encodes an integer into a base62 string with fixed zero-padding."""
+    res = []
+    while num > 0:
+        res.append(BASE62_CHARS[num % 62])
+        num //= 62
+    while len(res) < length:
+        res.append("0")
+    return "".join(reversed(res))
+
+
+def generate_github_pat(rng: random.Random) -> str:
+    """
+    Generates structurally valid GitHub Personal Access Token (PAT).
+    Format: 'ghp_' + 30 random Base62 chars + 6 Base62 CRC32 checksum.
+    Guarantees that TruffleHog's CRC32 token validator does not reject synthetic tokens.
+    """
+    token_30 = "".join(rng.choices(BASE62_CHARS, k=30))
+    crc = zlib.crc32(token_30.encode("ascii"))
+    checksum = base62_encode(crc, 6)
+    return f"ghp_{token_30}{checksum}"
+
 
 FILE_NAMES = [
     "src/app.py",
@@ -57,6 +84,8 @@ def generate_mock_secret(secret_type: str, spec: dict, rng: random.Random) -> st
     """Generates a mock secret string using spec charset/format."""
     if secret_type == "generic_private_key":
         return new_dummy_rsa_pem()
+    if secret_type == "github_pat":
+        return generate_github_pat(rng)
     if "charset" in spec and "length" in spec:
         token = "".join(rng.choices(spec["charset"], k=spec["length"]))
         return spec["format"].format(token=token)
@@ -74,7 +103,7 @@ def format_secret_for_file(secret_value: str, file_path: str) -> str:
 
 def build_synthetic_repo(repo_name: str, total_commits: int, rng: random.Random) -> Tuple[Path, List[Dict]]:
     """Creates a local Git repository with injected secrets. Some secrets are later
-    removed again (present_at_head=False) -- only history scanning can find those."""
+    removed again (is_deleted=True, present_at_head=False) -- only history scanning can find those."""
     repo_path = SYNTHETIC_DATA_DIR / repo_name
     if repo_path.exists():
         shutil.rmtree(repo_path)
@@ -107,6 +136,7 @@ def build_synthetic_repo(repo_name: str, total_commits: int, rng: random.Random)
                 target_abs.write_text(new_text, encoding="utf-8")
                 repo.git.add(entry["file_path"])
                 commit = repo.index.commit(f"Commit {commit_idx}: remove leaked credential")
+                entry["is_deleted"] = True
                 entry["present_at_head"] = False
                 entry["deleted_in_commit"] = commit.hexsha
                 entry["deleted_commit_index"] = commit_idx
@@ -129,6 +159,7 @@ def build_synthetic_repo(repo_name: str, total_commits: int, rng: random.Random)
                 "secret_type": secret_type,
                 "secret_value": secret_value,
                 "is_secret": True,
+                "is_deleted": False,
                 "present_at_head": True,
             }, snippet))
 

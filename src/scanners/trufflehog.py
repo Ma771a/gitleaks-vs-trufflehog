@@ -13,7 +13,11 @@ class TrufflehogScanner(BaseScanner):
     def scanner_args(self, report_dir: Path) -> List[str]:
         # --no-verification disables live credential checks (TruffleHog's main
         # precision feature). State this in the write-up.
-        return ["git", f"file://{CONTAINER_TARGET_MOUNT}", "--json", "--no-verification"]
+        # --no-update disables external network checks for updates during benchmark runs.
+        return ["git", f"file://{CONTAINER_TARGET_MOUNT}", "--json", "--no-verification", "--no-update"]
+
+    def local_scanner_args(self, repo_path: Path, report_dir: Path) -> List[str]:
+        return ["git", f"file://{repo_path.as_posix()}", "--json", "--no-verification", "--no-update"]
 
     def parse_findings(self, raw_output: str, repo_name: str) -> List[Dict[str, Any]]:
         """Parses TruffleHog NDJSON; skips non-JSON log lines."""

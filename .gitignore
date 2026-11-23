@@ -56,3 +56,11 @@ Thumbs.db
 .vscode/
 *.sublime-project
 *.sublime-workspace
+
+# ------------------------------------------------------------------------------
+# 7. Local Notes, Binaries & Archives
+# ------------------------------------------------------------------------------
+BENCHMARK_REVIEW.md
+bin/
+*.zip
+

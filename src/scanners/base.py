@@ -13,6 +13,8 @@ from typing import Any, ClassVar, Dict, FrozenSet, List, Optional, Tuple
 
 import git
 
+import psutil
+
 from config import (
     CONTAINER_TARGET_MOUNT,
     DOCKER_CPU_LIMIT,
@@ -27,6 +29,55 @@ _UNIT_MB = {
     "mib": 1.0, "mb": 1.0, "gib": 1024.0, "gb": 1000.0,
     "tib": 1024.0 * 1024.0, "tb": 1000.0 * 1000.0,
 }
+
+
+def is_docker_available() -> bool:
+    """Checks if Docker daemon is running and reachable."""
+    if not shutil.which("docker"):
+        return False
+    try:
+        res = subprocess.run(["docker", "info"], capture_output=True, timeout=2.0)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+class ProcessMemoryMonitor:
+    """Tracks peak process and child process RSS memory using psutil."""
+    POLL_SEC = 0.01
+
+    def __init__(self, pid: int):
+        self.pid = pid
+        self.peak_memory_mb = 0.0
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def _monitor(self) -> None:
+        try:
+            parent = psutil.Process(self.pid)
+        except Exception:
+            return
+        while not self._stop.wait(self.POLL_SEC):
+            try:
+                mem = parent.memory_info().rss
+                for child in parent.children(recursive=True):
+                    try:
+                        mem += child.memory_info().rss
+                    except Exception:
+                        pass
+                self.peak_memory_mb = max(self.peak_memory_mb, round(mem / (1024 * 1024), 2))
+            except Exception:
+                break
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._monitor, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> float:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=1.0)
+        return self.peak_memory_mb
 
 
 def parse_docker_memory_to_mb(raw_mem_str: str) -> float:
@@ -180,6 +231,21 @@ class BaseScanner(abc.ABC):
         """Cheap invocation used to estimate fixed container startup cost."""
         return ["--version"]
 
+    def local_scanner_args(self, repo_path: Path, report_dir: Path) -> List[str]:
+        """Subclasses can provide arguments for direct execution without Docker."""
+        return self.scanner_args(report_dir)
+
+    def get_local_binary(self) -> Optional[Path]:
+        """Finds local executable in bin/ or PATH."""
+        bin_dir = Path(__file__).resolve().parent.parent.parent / "bin"
+        for candidate in [bin_dir / f"{self.name}.exe", bin_dir / self.name]:
+            if candidate.exists() and candidate.is_file():
+                return candidate
+        which = shutil.which(self.name)
+        if which:
+            return Path(which)
+        return None
+
     # ---- helpers --------------------------------------------------------
     @staticmethod
     def _cpu_flags() -> List[str]:
@@ -208,16 +274,53 @@ class BaseScanner(abc.ABC):
         return commit_count, round(total_bytes / (1024 * 1024), 3)
 
     def image_info(self) -> Dict[str, str]:
-        """Resolved image ID / repo digests, recorded for reproducibility."""
-        try:
-            res = subprocess.run(
-                ["docker", "image", "inspect", "-f", "{{.Id}} {{.RepoDigests}}", self.docker_image],
-                capture_output=True, text=True, timeout=10.0,
-            )
-            info = res.stdout.strip() if res.returncode == 0 else "unavailable"
-        except Exception:
-            info = "unavailable"
-        return {"image": self.docker_image, "resolved": info}
+        """Resolved image ID / repo digests and CLI version, recorded for auditability."""
+        digest = "unavailable"
+        version_str = "unavailable"
+        if is_docker_available():
+            try:
+                res = subprocess.run(
+                    ["docker", "inspect", "--format={{index .RepoDigests 0}}", self.docker_image],
+                    capture_output=True, text=True, timeout=5.0,
+                )
+                if res.returncode == 0 and res.stdout.strip():
+                    digest = res.stdout.strip()
+            except Exception:
+                pass
+
+            if digest == "unavailable":
+                try:
+                    res = subprocess.run(
+                        ["docker", "image", "inspect", "--format={{.Id}}", self.docker_image],
+                        capture_output=True, text=True, timeout=5.0,
+                    )
+                    if res.returncode == 0 and res.stdout.strip():
+                        digest = res.stdout.strip()
+                except Exception:
+                    pass
+
+            try:
+                cmd = ["docker", "run", "--rm", self.docker_image] + self.baseline_args()
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10.0)
+                if res.returncode in self.allowed_exit_codes or res.returncode == 0:
+                    version_str = res.stdout.strip() or res.stderr.strip()
+            except Exception:
+                pass
+        else:
+            local_bin = self.get_local_binary()
+            if local_bin:
+                try:
+                    res = subprocess.run([str(local_bin)] + self.baseline_args(), capture_output=True, text=True, timeout=5.0)
+                    version_str = res.stdout.strip() or res.stderr.strip()
+                    digest = f"local-binary:{local_bin.name}"
+                except Exception:
+                    pass
+
+        return {
+            "image": self.docker_image,
+            "digest": digest,
+            "version": version_str,
+        }
 
     def _run_container(self, cmd: List[str], container_name: str,
                        monitor_memory: bool = True) -> RunResult:
@@ -235,8 +338,9 @@ class BaseScanner(abc.ABC):
             exit_code = proc.returncode
         except subprocess.TimeoutExpired:
             end = time.perf_counter()
-            proc.kill()
-            stdout, stderr = proc.communicate()
+            if proc:
+                proc.kill()
+                stdout, stderr = proc.communicate()
             status = "TIMEOUT"
         except Exception as e:
             end = time.perf_counter()
@@ -244,6 +348,37 @@ class BaseScanner(abc.ABC):
         finally:
             peak = monitor.stop() if monitor else 0.0
             subprocess.run(["docker", "rm", "-f", container_name], capture_output=True)
+        duration = (end if end is not None else time.perf_counter()) - start
+
+        if status == "SUCCESS" and exit_code not in self.allowed_exit_codes:
+            status = "ERROR"
+        return RunResult(status, exit_code, stdout, stderr, duration, peak)
+
+    def _run_process(self, cmd: List[str], monitor_memory: bool = True) -> RunResult:
+        status, exit_code, stdout, stderr = "SUCCESS", 0, "", ""
+        proc = None
+        end: Optional[float] = None
+        start = time.perf_counter()
+        monitor = None
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            if monitor_memory:
+                monitor = ProcessMemoryMonitor(proc.pid)
+                monitor.start()
+            stdout, stderr = proc.communicate(timeout=SCANNER_TIMEOUT_SECONDS)
+            end = time.perf_counter()
+            exit_code = proc.returncode
+        except subprocess.TimeoutExpired:
+            end = time.perf_counter()
+            if proc:
+                proc.kill()
+                stdout, stderr = proc.communicate()
+            status = "TIMEOUT"
+        except Exception as e:
+            end = time.perf_counter()
+            status, stderr = "ERROR", str(e)
+        finally:
+            peak = monitor.stop() if monitor else 0.0
         duration = (end if end is not None else time.perf_counter()) - start
 
         if status == "SUCCESS" and exit_code not in self.allowed_exit_codes:
@@ -258,14 +393,23 @@ class BaseScanner(abc.ABC):
 
     # ---- public API -----------------------------------------------------
     def measure_baseline(self, runs: int) -> List[float]:
-        """Wall time of an empty invocation (container startup only). First run is
+        """Wall time of an empty invocation (container/process startup only). First run is
         discarded as warm-up. Used to report net-of-startup times."""
         times: List[float] = []
+        use_docker = is_docker_available()
+        local_bin = self.get_local_binary() if not use_docker else None
+
         for i in range(runs + 1):
-            name = f"bench_{self.name}_base_{uuid.uuid4().hex[:8]}"
-            cmd = ["docker", "run", f"--name={name}", *self._cpu_flags(),
-                   self.docker_image, *self.baseline_args()]
-            res = self._run_container(cmd, name, monitor_memory=False)
+            if use_docker:
+                name = f"bench_{self.name}_base_{uuid.uuid4().hex[:8]}"
+                cmd = ["docker", "run", f"--name={name}", *self._cpu_flags(),
+                       self.docker_image, *self.baseline_args()]
+                res = self._run_container(cmd, name, monitor_memory=False)
+            elif local_bin:
+                cmd = [str(local_bin)] + self.baseline_args()
+                res = self._run_process(cmd, monitor_memory=False)
+            else:
+                break
             if i > 0 and res.status == "SUCCESS":
                 times.append(res.duration_sec)
         return times
@@ -279,9 +423,18 @@ class BaseScanner(abc.ABC):
         report_dir = RAW_RESULTS_DIR / f"_report_{container_name}"
         report_dir.mkdir(parents=True, exist_ok=True)
 
+        use_docker = is_docker_available()
+        local_bin = self.get_local_binary() if not use_docker else None
+
         print(f"[{self.name.upper()}] Scanning '{repo_name}' ({commits} commits, {size_mb} MB)...")
-        cmd = self.build_command(abs_repo, report_dir, container_name)
-        run = self._run_container(cmd, container_name, monitor_memory=monitor_memory)
+        if use_docker:
+            cmd = self.build_command(abs_repo, report_dir, container_name)
+            run = self._run_container(cmd, container_name, monitor_memory=monitor_memory)
+        elif local_bin:
+            cmd = [str(local_bin)] + self.local_scanner_args(abs_repo, report_dir)
+            run = self._run_process(cmd, monitor_memory=monitor_memory)
+        else:
+            raise RuntimeError(f"Neither Docker nor local binary available for scanner '{self.name}'.")
 
         raw = run.stdout
         report_file = report_dir / "report.json"

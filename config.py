@@ -42,8 +42,8 @@ for directory in [
 # 2. Docker & Scanner Execution Settings
 # ==============================================================================
 DOCKER_IMAGES = {
-    "gitleaks": os.environ.get("GITLEAKS_IMAGE", "zricethezav/gitleaks:latest"),
-    "trufflehog": os.environ.get("TRUFFLEHOG_IMAGE", "trufflesecurity/trufflehog:latest"),
+    "gitleaks": os.environ.get("GITLEAKS_IMAGE", "zricethezav/gitleaks:v8.30.1"),
+    "trufflehog": os.environ.get("TRUFFLEHOG_IMAGE", "trufflesecurity/trufflehog:v3.97.9"),
 }
 
 # Subprocess timeout in seconds per repository run (prevents hanging)
@@ -89,7 +89,7 @@ DELETION_PROBABILITY = 0.05
 RANDOM_SEED = SYNTHETIC_SEEDS[0]
 
 # Repos used ONLY for performance (no trustworthy ground truth for their history).
-PERFORMANCE_ONLY_REPOS = {"flask-history"}
+PERFORMANCE_ONLY_REPOS = {"flask-history", "owasp-wrongsecrets"}
 
 
 # ==============================================================================
@@ -98,11 +98,11 @@ PERFORMANCE_ONLY_REPOS = {"flask-history"}
 SECRET_PATTERNS = {
     "aws_access_key": {
         "length": 16,
-        "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",  # RFC 4648 / AWS Base32 compliant
         "format": "AKIA{token}",
     },
     "github_pat": {
-        "length": 36,
+        "length": 30,  # 30 Base62 chars + 6 Base62 CRC32 checksum via generate_synthetic.py
         "charset": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         "format": "ghp_{token}",
     },
@@ -112,9 +112,8 @@ SECRET_PATTERNS = {
         "format": "xoxb-111111111111-222222222222-{token}",
     },
     "generic_private_key": {
-        "length": 344,
-        "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
-        "format": "-----BEGIN RSA PRIVATE KEY-----\n{token}\n-----END RSA PRIVATE KEY-----",
+        "format": "PEM_RSA_1024",
+        "description": "Cryptographically valid 1024-bit PEM-encoded RSA private key generated via cryptography",
     },
 }
 

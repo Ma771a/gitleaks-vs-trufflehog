@@ -137,6 +137,7 @@ def fetch_repository(repo_info: Dict[str, Any]) -> None:
         print(f"Error fetching repository '{repo_name}': {e}")
         if target_dir.exists():
             shutil.rmtree(target_dir)
+        raise RuntimeError(f"Failed to clone required benchmark repository '{repo_name}': {e}") from e
 
 
 def main():
