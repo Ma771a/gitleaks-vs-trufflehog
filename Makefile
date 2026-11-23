@@ -18,14 +18,14 @@ endif
 
 # Pinned Docker image tags matching evaluated releases
 GITLEAKS_IMG   ?= zricethezav/gitleaks:v8.30.1
-TRUFFLEHOG_IMG ?= trufflesecurity/trufflehog:v3.97.9
+TRUFFLEHOG_IMG ?= trufflesecurity/trufflehog:3.97.9
 
 # Directories
 DATA_DIR     := data
 RESULTS_DIR  := results
 FIGURES_DIR  := figures
 
-.PHONY: all help setup check-docker pull-images data data-benchmarks data-synthetic benchmark evaluate plot clean clean-all
+.PHONY: all help setup check-docker pull-images data data-benchmarks data-synthetic benchmark evaluate disagreements plot clean clean-all
 
 # Default target: executes full end-to-end benchmarking pipeline
 all: check-docker pull-images setup data benchmark evaluate plot
@@ -93,6 +93,10 @@ benchmark: setup check-docker
 	@echo "==> Executing benchmark runs via Docker..."
 	@$(PYTHON) -m src.run_benchmark
 
+disagreements: setup
+	@echo "==> Printing disagreement and false-positive diagnostics..."
+	@$(PYTHON) -m src.evaluation.disagreements
+
 evaluate: setup
 	@echo "==> Evaluating findings against ground truth..."
 	@$(PYTHON) -m src.evaluation.evaluator
@@ -104,9 +108,10 @@ plot: setup
 # ------------------------------------------------------------------------------
 # 4. Cross-Platform Cleanup
 # ------------------------------------------------------------------------------
+
 clean:
 	@echo "==> Cleaning generated datasets, outputs, and plots..."
-	@python -c "import shutil, pathlib; [shutil.rmtree(p, ignore_errors=True) for p in [pathlib.Path('$(DATA_DIR)/synthetic'), pathlib.Path('$(DATA_DIR)/benchmarks'), pathlib.Path('$(RESULTS_DIR)/raw'), pathlib.Path('$(RESULTS_DIR)/parsed')]]; [p.unlink(missing_ok=True) for p in [pathlib.Path('$(DATA_DIR)/ground_truth.json'), pathlib.Path('$(DATA_DIR)/benchmark_ground_truth.json'), pathlib.Path('$(RESULTS_DIR)/benchmark_runs.json'), pathlib.Path('$(RESULTS_DIR)/metrics_summary.csv'), pathlib.Path('$(RESULTS_DIR)/pooled_accuracy.csv'), pathlib.Path('$(RESULTS_DIR)/paired_tests.json')]]; [p.unlink(missing_ok=True) for p in pathlib.Path('$(FIGURES_DIR)').glob('*.*') if p.name != '.gitkeep']; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('__pycache__')]"
+	@python -c "import shutil, pathlib; [shutil.rmtree(p, ignore_errors=True) for p in [pathlib.Path('$(DATA_DIR)/synthetic'), pathlib.Path('$(DATA_DIR)/benchmarks'), pathlib.Path('$(RESULTS_DIR)/raw'), pathlib.Path('$(RESULTS_DIR)/parsed')]]; [p.unlink(missing_ok=True) for p in [pathlib.Path('$(DATA_DIR)/ground_truth.json'), pathlib.Path('$(DATA_DIR)/benchmark_ground_truth.json'), pathlib.Path('$(RESULTS_DIR)/benchmark_runs.json'), pathlib.Path('$(RESULTS_DIR)/metrics_summary.csv'), pathlib.Path('$(RESULTS_DIR)/pooled_accuracy.csv'), pathlib.Path('$(RESULTS_DIR)/paired_tests.json'), pathlib.Path('$(RESULTS_DIR)/per_secret_outcomes.csv'), pathlib.Path('$(RESULTS_DIR)/false_positives.csv'), pathlib.Path('$(RESULTS_DIR)/discordant_secrets.csv'), pathlib.Path('$(RESULTS_DIR)/disagreement_summary.csv'), pathlib.Path('$(RESULTS_DIR)/false_positive_breakdown.csv')]]; [p.unlink(missing_ok=True) for p in pathlib.Path('$(FIGURES_DIR)').glob('*.*') if p.name != '.gitkeep']; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('__pycache__')]"
 	@echo "    Clean complete."
 
 clean-all: clean

@@ -1,9 +1,11 @@
+import base64
 import json
 import random
 import shutil
+import urllib.parse
 import zlib
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import git
 from cryptography.hazmat.primitives import serialization
@@ -15,6 +17,8 @@ from config import (
     DELETION_PROBABILITY,
     DISTRACTOR_INJECTION_PROBABILITY,
     DISTRACTOR_PATTERNS,
+    ENCODED_SECRET_PROBABILITY,
+    ENCODINGS,
     GROUND_TRUTH_FILE,
     SECRET_INJECTION_PROBABILITY,
     SECRET_PATTERNS,
@@ -38,8 +42,7 @@ def base62_encode(num: int, length: int = 6) -> str:
 
 def generate_github_pat(rng: random.Random) -> str:
     """
-    Generates structurally valid GitHub Personal Access Token (PAT).
-    Format: 'ghp_' + 30 random Base62 chars + 6 Base62 CRC32 checksum.
+    Structurally valid GitHub PAT: 'ghp_' + 30 random Base62 chars + 6 Base62 CRC32 checksum.
     Guarantees that TruffleHog's CRC32 token validator does not reject synthetic tokens.
     """
     token_30 = "".join(rng.choices(BASE62_CHARS, k=30))
@@ -80,25 +83,57 @@ def new_dummy_rsa_pem() -> str:
     ).decode("utf-8").strip()
 
 
-def generate_mock_secret(secret_type: str, spec: dict, rng: random.Random) -> str:
-    """Generates a mock secret string using spec charset/format."""
+def generate_mock_secret(secret_type: str, spec: dict, rng: random.Random) -> Tuple[str, Optional[str]]:
+    """Returns (secret_value, companion_value). The companion is a second string that
+    must accompany the secret to be a usable credential (e.g. the AWS secret key)."""
+    companion: Optional[str] = None
+    comp_spec = spec.get("companion")
+    if comp_spec:
+        companion = "".join(rng.choices(comp_spec["charset"], k=comp_spec["length"]))
+
     if secret_type == "generic_private_key":
-        return new_dummy_rsa_pem()
+        return new_dummy_rsa_pem(), None
     if secret_type == "github_pat":
-        return generate_github_pat(rng)
+        return generate_github_pat(rng), None
     if "charset" in spec and "length" in spec:
         token = "".join(rng.choices(spec["charset"], k=spec["length"]))
-        return spec["format"].format(token=token)
+        return spec["format"].format(token=token), companion
     if "format" in spec:
-        return spec["format"]
-    return f"MOCK_SECRET_{rng.randint(100000, 999999)}"
+        return spec["format"], companion
+    return f"MOCK_SECRET_{rng.randint(100000, 999999)}", companion
 
 
-def format_secret_for_file(secret_value: str, file_path: str) -> str:
-    """Formats the secret into file content, handling multi-line strings cleanly."""
-    if "\n" in secret_value:
-        return f"\n# Injected Certificate / Private Key\n\"\"\"\n{secret_value}\n\"\"\"\n"
-    return f"\n# Injected configuration secret\nSECRET_KEY = \"{secret_value}\"\n"
+def encode_value(value: str, encoding: str) -> str:
+    raw = value.encode("utf-8")
+    if encoding == "base64":
+        return base64.b64encode(raw).decode("ascii")
+    if encoding == "hex":
+        return raw.hex()
+    if encoding == "urlencoded":
+        return urllib.parse.quote(value, safe="")
+    return value
+
+
+def render_snippet(secret_type: str, value: str, companion: Optional[str],
+                   encoding: str) -> Tuple[str, str]:
+    """Builds the exact text appended to a file. Returns (snippet, text_found_in_file)
+    where the second item is the (possibly encoded) form of the secret as it appears."""
+    if "\n" in value:  # multi-line PEM, never encoded
+        return f"\n# Injected Certificate / Private Key\n\"\"\"\n{value}\n\"\"\"\n", value
+
+    if encoding == "plain":
+        if companion:  # AWS key pair
+            return (f"\n# Injected cloud credentials\n"
+                    f"aws_access_key_id = \"{value}\"\n"
+                    f"aws_secret_access_key = \"{companion}\"\n"), value
+        var = SECRET_PATTERNS.get(secret_type, {}).get("var_name", "SECRET_KEY")
+        return f"\n# Injected configuration secret\n{var} = \"{value}\"\n", value
+
+    enc_v = encode_value(value, encoding)
+    body = f"ENCODED_CONFIG_BLOB = \"{enc_v}\"\n"
+    if companion:
+        body += f"ENCODED_CONFIG_BLOB_2 = \"{encode_value(companion, encoding)}\"\n"
+    return f"\n# Injected encoded secret ({encoding})\n{body}", enc_v
 
 
 def build_synthetic_repo(repo_name: str, total_commits: int, rng: random.Random) -> Tuple[Path, List[Dict]]:
@@ -150,14 +185,24 @@ def build_synthetic_repo(repo_name: str, total_commits: int, rng: random.Random)
 
         if rng.random() < SECRET_INJECTION_PROBABILITY:
             secret_type = rng.choice(list(SECRET_PATTERNS.keys()))
-            secret_value = generate_mock_secret(secret_type, SECRET_PATTERNS[secret_type], rng)
-            snippet = format_secret_for_file(secret_value, target_file_rel)
+            value, companion = generate_mock_secret(secret_type, SECRET_PATTERNS[secret_type], rng)
+
+            encoding = "plain"
+            if "\n" not in value and rng.random() < ENCODED_SECRET_PROBABILITY:
+                encoding = rng.choice(ENCODINGS)
+                if encode_value(value, encoding) == value:  # e.g. url-encoding a token with no special chars
+                    encoding = "plain"
+
+            snippet, text_in_file = render_snippet(secret_type, value, companion, encoding)
             content_lines.append(snippet)
             injected.append(({
                 "repo": repo_name,
                 "file_path": target_file_rel,
                 "secret_type": secret_type,
-                "secret_value": secret_value,
+                "secret_value": value,
+                "encoded_value": text_in_file if encoding != "plain" else "",
+                "companion_value": companion or "",
+                "encoding": encoding,
                 "is_secret": True,
                 "is_deleted": False,
                 "present_at_head": True,
@@ -199,9 +244,11 @@ def main():
         json.dump(all_ground_truth, f, indent=2)
 
     deleted = sum(1 for e in all_ground_truth if e.get("present_at_head") is False)
+    encoded = sum(1 for e in all_ground_truth if e.get("encoding", "plain") != "plain")
     print(f"\nSynthetic datasets created in '{SYNTHETIC_DATA_DIR}'")
     print(f"Ground truth saved to '{GROUND_TRUTH_FILE}'")
-    print(f"    Secrets injected: {len(all_ground_truth)} (of which {deleted} later deleted from HEAD)")
+    print(f"    Secrets injected: {len(all_ground_truth)} "
+          f"({deleted} later deleted from HEAD, {encoded} written in encoded form)")
 
 
 if __name__ == "__main__":

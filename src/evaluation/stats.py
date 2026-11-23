@@ -1,5 +1,5 @@
 import math
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, List, Sequence, Tuple
 
 import numpy as np
 import scipy.stats as stats
@@ -27,6 +27,7 @@ def bootstrap_ci(
 ) -> Tuple[float, float]:
     """Percentile bootstrap confidence interval for any scalar summary statistic."""
     arr = np.asarray(values, dtype=float)
+    arr = arr[~np.isnan(arr)]
     if arr.size == 0:
         return NAN_PAIR
     if arr.size == 1:
@@ -39,6 +40,46 @@ def bootstrap_ci(
     return float(lo), float(hi)
 
 
+def _f_beta_array(tp: np.ndarray, fp: np.ndarray, fn: np.ndarray, beta: float) -> np.ndarray:
+    denom_p = tp + fp
+    p = np.where(denom_p > 0, tp / denom_p, 0.0)
+    denom_r = tp + fn
+    r = np.where(denom_r > 0, tp / denom_r, 0.0)
+    beta_sq = beta ** 2
+    f_denom = (beta_sq * p) + r
+    return np.where(f_denom > 0, (1.0 + beta_sq) * (p * r) / f_denom, 0.0)
+
+
+def bootstrap_f_beta_ci_repos(
+    repo_counts: Sequence[Tuple[int, int, int]],
+    beta: float = 1.0,
+    n_boot: int = 10000,
+    alpha: float = 0.05,
+    seed: int = 1234,
+) -> Tuple[float, float]:
+    """
+    Repository-level cluster bootstrap 95% CI for F_beta.
+    Resamples (tp, fp, fn) tuples across repositories so FP uncertainty is
+    captured alongside TP/FN uncertainty.
+    """
+    arr = np.asarray(repo_counts, dtype=float)
+    n_repos = arr.shape[0]
+    if n_repos == 0:
+        return NAN_PAIR
+    if n_repos == 1:
+        val = float(_f_beta_array(arr[:, 0], arr[:, 1], arr[:, 2], beta)[0])
+        return val, val
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n_repos, size=(n_boot, n_repos))
+    sampled = arr[idx]  # (n_boot, n_repos, 3)
+    tp_boot = sampled[:, :, 0].sum(axis=1)
+    fp_boot = sampled[:, :, 1].sum(axis=1)
+    fn_boot = sampled[:, :, 2].sum(axis=1)
+    f_boot = _f_beta_array(tp_boot, fp_boot, fn_boot, beta)
+    lo, hi = np.percentile(f_boot, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    return float(lo), float(hi)
+
+
 def bootstrap_f_beta_ci(
     detection_outcomes: Sequence[bool],
     fp_count: int,
@@ -48,30 +89,20 @@ def bootstrap_f_beta_ci(
     seed: int = 1234,
 ) -> Tuple[float, float]:
     """
-    10,000-resample percentile bootstrap 95% CI for F_beta score.
-    Resamples ground truth detection outcomes (TP vs FN).
+    10,000-resample percentile bootstrap 95% CI for F_beta on a single repository.
+    Resamples ground-truth outcomes (TP vs FN) and models FP variation via Poisson(fp_count).
     """
     arr = np.asarray(detection_outcomes, dtype=bool)
     n = arr.size
     if n == 0:
         return NAN_PAIR
     rng = np.random.default_rng(seed)
-    # Resample indices with replacement
     idx = rng.integers(0, n, size=(n_boot, n))
-    tp_boot = np.sum(arr[idx], axis=1)
-    fn_boot = n - tp_boot
-    fp_boot = float(fp_count)
+    tp_boot = np.sum(arr[idx], axis=1).astype(float)
+    fn_boot = float(n) - tp_boot
+    fp_boot = rng.poisson(lam=float(fp_count), size=n_boot).astype(float) if fp_count > 0 else np.zeros(n_boot)
 
-    # Compute P and R
-    denom_p = tp_boot + fp_boot
-    p_boot = np.where(denom_p > 0, tp_boot / denom_p, 0.0)
-    denom_r = tp_boot + fn_boot
-    r_boot = np.where(denom_r > 0, tp_boot / denom_r, 0.0)
-
-    beta_sq = beta ** 2
-    f_denom = (beta_sq * p_boot) + r_boot
-    f_boot = np.where(f_denom > 0, (1 + beta_sq) * (p_boot * r_boot) / f_denom, 0.0)
-
+    f_boot = _f_beta_array(tp_boot, fp_boot, fn_boot, beta)
     lo, hi = np.percentile(f_boot, [100 * alpha / 2, 100 * (1 - alpha / 2)])
     return float(lo), float(hi)
 
@@ -83,28 +114,27 @@ def hodges_lehmann_paired(
     seed: int = 1234,
 ) -> Tuple[float, float, float]:
     """
-    Computes the Hodges-Lehmann pseudo-median for paired differences (TruffleHog - Gitleaks)
+    Computes the Hodges-Lehmann pseudo-median for paired differences
     and its 95% percentile bootstrap confidence interval.
     """
     arr = np.asarray(diffs, dtype=float)
-    if arr.size == 0:
+    arr = arr[~np.isnan(arr)]
+    n = arr.size
+    if n == 0:
         return float("nan"), float("nan"), float("nan")
 
-    # Pairwise Walsh averages (d_i + d_j) / 2 for i <= j
-    walsh = [(arr[i] + arr[j]) / 2.0 for i in range(arr.size) for j in range(i, arr.size)]
+    i_idx, j_idx = np.triu_indices(n)
+    walsh = (arr[i_idx] + arr[j_idx]) / 2.0
     hl_estimate = float(np.median(walsh))
 
-    if arr.size < 3:
+    if n < 3:
         return hl_estimate, hl_estimate, hl_estimate
 
-    # Bootstrap CI on Walsh pseudo-median
     rng = np.random.default_rng(seed)
-    idx = rng.integers(0, arr.size, size=(n_boot, arr.size))
-    boot_hl = []
-    for b in range(n_boot):
-        sample = arr[idx[b]]
-        w_sample = [(sample[i] + sample[j]) / 2.0 for i in range(sample.size) for j in range(i, sample.size)]
-        boot_hl.append(np.median(w_sample))
+    idx = rng.integers(0, n, size=(n_boot, n))
+    samples = arr[idx]  # (n_boot, n)
+    w_boot = (samples[:, i_idx] + samples[:, j_idx]) / 2.0
+    boot_hl = np.median(w_boot, axis=1)
 
     lo, hi = np.percentile(boot_hl, [100 * alpha / 2, 100 * (1 - alpha / 2)])
     return hl_estimate, float(lo), float(hi)
@@ -116,11 +146,11 @@ def rank_biserial_r(diffs: Sequence[float]) -> float:
     r = (W_+ - W_-) / (W_+ + W_-). Value in [-1.0, 1.0].
     """
     arr = np.asarray(diffs, dtype=float)
+    arr = arr[~np.isnan(arr)]
     non_zero = arr[arr != 0]
     if non_zero.size == 0:
         return 0.0
-    abs_vals = np.abs(non_zero)
-    ranks = stats.rankdata(abs_vals)
+    ranks = stats.rankdata(np.abs(non_zero))
     w_pos = np.sum(ranks[non_zero > 0])
     w_neg = np.sum(ranks[non_zero < 0])
     total = w_pos + w_neg
@@ -132,8 +162,9 @@ def rank_biserial_r(diffs: Sequence[float]) -> float:
 def wilcoxon_paired(diffs: Sequence[float]) -> float:
     """Two-sided Wilcoxon signed-rank test on paired differences."""
     arr = np.asarray(diffs, dtype=float)
+    arr = arr[~np.isnan(arr)]
     non_zero = arr[arr != 0]
-    if non_zero.size < 5:  # small sample / identical
+    if non_zero.size < 5:  # too few discordant pairs for significance (min exact p at n=5 is 0.0625)
         return 1.0
     try:
         res = stats.wilcoxon(non_zero, alternative="two-sided")
