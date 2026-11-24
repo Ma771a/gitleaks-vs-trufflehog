@@ -1,0 +1,68 @@
+\section{Implementation}
+\label{sec:implementation}
+
+\subsection{Core Components \& Modules}
+The benchmarking implementation is organized under the \texttt{src/} directory into dedicated, decoupled subsystems:
+
+\begin{itemize}
+    \item \textbf{Dataset Synthesis (\texttt{src/dataset/}):} Contains \texttt{generate\_synthetic.py}, which leverages \texttt{GitPython} to construct valid Git commit graphs, author metadata, commit timestamps, and file diffs. Pinned real-world repositories are handled by \texttt{fetch\_benchmarks.py}, ensuring commit immutability via hardcoded hash verification (\texttt{benchmark\_manifest.py}).
+    \item \textbf{Scanner Abstraction \& Execution (\texttt{src/scanners/}):} Defines an extensible interface (\texttt{BaseScanner} in \texttt{base.py}) specifying execution hooks, raw output capture, and memory monitoring:
+    \begin{itemize}
+        \item \texttt{GitleaksScanner}: Invokes the \texttt{gitleaks} CLI with \texttt{--no-banner}, \texttt{--redact=0}, \texttt{--report-format=json}, and mounted volume output paths (\texttt{--report-path}), parsing the resulting static JSON report.
+        \item \texttt{TrufflehogScanner}: Invokes the \texttt{trufflehog} CLI in offline verification mode (\texttt{--no-verification}, \texttt{--no-update}, \texttt{--json}), deploying a streaming parser to ingest real-time NDJSON detector events.
+    \end{itemize}
+    \item \textbf{Asynchronous Memory Profiler:} Implemented in \texttt{ProcessMemoryMonitor} (\texttt{base.py}), an asynchronous daemon thread polls the operating system process table every $10\,\text{ms}$ via \texttt{psutil}, aggregating resident set size (RSS) across the root process and all child worker threads.
+    \item \textbf{Evaluation \& Statistical Engine (\texttt{src/evaluation/}):} \texttt{evaluator.py} coordinates ground-truth matching, classification metric calculation (\texttt{metrics.py}), and non-parametric hypothesis testing (\texttt{stats.py}). In parallel, \texttt{disagreements.py} classifies discordant detections ($b$ vs. $c$) and compiles false-positive breakdowns across rule categories.
+    \item \textbf{Visualization Engines (\texttt{src/plot.py} \& \texttt{src/plot\_pecsn.py}):} The visualization subsystem generates 14 publication-grade figures (28 image files across 300 DPI PNG and vector SVG formats). \texttt{plot.py} renders the 7 primary evaluation charts (runtime scaling, throughput, accuracy, recall stratification, memory, CI/CD overhead, and paired differences). It programmatically invokes \texttt{plot\_pecsn.py} to produce 7 extended diagnostic figures: empirical CDF curves, warmup convergence, CI/CD budget iso-latency contours, secret concordance matrices, execution time kernel density distributions, trade-off Pareto frontiers, and stratified tabular accuracy heatmaps.
+\end{itemize}
+
+\subsection{Key Workflows \& Algorithms}
+
+\subsubsection{Context-Aware Finding Matching Engine}
+Evaluating secret scanners against ground-truth catalogs requires robust matching heuristics capable of resolving differences in path formatting, commit representations, and multi-line or paired token structures. The matching algorithm proceeds as follows:
+\begin{enumerate}
+    \item \textbf{Path Normalization:} Paths from scanner findings and ground truth are stripped of leading relative indicators (\texttt{./}), Docker container mount prefixes (\texttt{/repo/}), and OS-specific backslashes (\texttt{\textbackslash}).
+    \item \textbf{Secret Value \& Paired Token Matching:} Leading/trailing quotation marks, whitespace, and backticks are removed. A finding matches ground truth if:
+    \begin{itemize}
+        \item The cleaned values are identical.
+        \item For paired credentials (e.g., AWS Access Key ID + Secret Access Key companion), the scanner match identifies either the primary token ID or its co-located secret key.
+        \item For cryptographic keys, both contain identical header delimiters (e.g., \texttt{BEGIN RSA PRIVATE KEY}).
+        \item For partial detections, substring matching is permitted if the matched segment spans $\ge 8$ characters, preventing random short entropy collisions.
+    \end{itemize}
+    \item \textbf{One-to-One Disambiguation:} To avoid artificially penalizing scanners that emit multiple alerts for the same credential (e.g., in diff hunks and file contents), once a ground-truth secret index is matched, subsequent identical hits are marked as redundant detections and excluded from False Positive calculations.
+\end{enumerate}
+
+\subsubsection{Evaluation Metrics Formulation}
+Standard binary classification metrics are evaluated alongside DevSecOps-specific operational metrics:
+\begin{align}
+    \text{Precision} &= \frac{\text{TP}}{\text{TP} + \text{FP}}, \quad
+    \text{Recall} = \frac{\text{TP}}{\text{TP} + \text{FN}} \\
+    F_1 &= 2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}} \\
+    F_2 &= (1 + 2^2) \cdot \frac{\text{Precision} \cdot \text{Recall}}{(2^2 \cdot \text{Precision}) + \text{Recall}} = \frac{5 \cdot \text{Precision} \cdot \text{Recall}}{4 \cdot \text{Precision} + \text{Recall}}
+\end{align}
+In security risk assessment, the \textbf{$F_2$-score} is of paramount importance: False Negatives (FN, undetected leaked secrets) represent critical security liabilities, whereas False Positives (FP, developer triage alerts) represent operational friction. $F_2$ explicitly weights Recall twice as heavily as Precision.
+
+Operational performance is quantified via net scanning throughput and CI/CD overhead:
+\begin{align}
+    T_{\text{net}} &= \max(0, T_{\text{raw}} - T_{\text{baseline}}) \\
+    \text{Throughput}_{\text{commits}} &= \frac{\text{Total Commits Scanned}}{T_{\text{net}}} \\
+    \text{CI/CD Pipeline Overhead (\%)} &= \left(\frac{T_{\text{raw}}}{T_{\text{pipeline}}}\right) \times 100
+\end{align}
+where $T_{\text{pipeline}} \in \{60\,\text{s}, 120\,\text{s}, 300\,\text{s}\}$ models fast pull-request checks, standard integration builds, and heavy end-to-end testing pipelines.
+
+\subsubsection{Statistical Significance \& Uncertainty Quantification}
+To avoid misleading point estimates, all metrics are framed with rigorous uncertainty boundaries:
+\begin{itemize}
+    \item \textbf{Wilson Score Confidence Intervals:} 95\% confidence intervals for binomial proportions (Precision and Recall) are computed following Wilson~\cite{wilson1927probable}, preventing boundary compression near $0$ and $1$.
+    \item \textbf{Repository-Cluster Percentile Bootstrap Intervals:} For composite non-linear metrics ($F_1$ and $F_2$), $95\%$ confidence intervals are derived via $10,000$-resample cluster bootstrapping over repository clusters~\cite{efron1987better}, preserving intra-repository dependency structures.
+    \item \textbf{Paired Hypothesis Testing:} Differences between paired repository observations ($\Delta = \text{TruffleHog} - \text{Gitleaks}$) are evaluated via two-sided Wilcoxon signed-rank tests~\cite{wilcoxon1945individual}, with Family-Wise Error Rate (FWER) controlled via the Holm-Bonferroni method~\cite{holm1979simple}. Effect sizes are expressed through Hodges-Lehmann pseudo-median shifts~\cite{hodges1963estimates} and rank-biserial correlations.
+    \item \textbf{Exact McNemar Test:} Paired discordant detection outcomes on the pooled secret catalog ($N=1,622$) are evaluated via McNemar's exact binomial test~\cite{mcnemar1947note}, stratified across token taxonomies, Git commit lifecycles, and encoding schemes.
+    \item \textbf{Theil-Sen Robust Linear Regression:} Asymptotic scaling rates are modeled via rank-based Theil-Sen robust linear estimators~\cite{theil1950rank, sen1968estimates}, providing breakdown points resistant to process scheduling outliers.
+\end{itemize}
+
+\subsection{Technical Implementation Challenges}
+\begin{itemize}
+    \item \textbf{Heterogeneous Output Stream Normalization:} While Gitleaks emits a unified, static JSON array upon scan completion, TruffleHog streams newline-delimited JSON (NDJSON) events asynchronously. We engineered a fault-tolerant ingestion parser that handles partial chunks, unescaped character sequences, and schema variations across detector types.
+    \item \textbf{Isolation of Virtualization Startup Latency:} Container initialization incurs a fixed latency penalty that disproportionately distorts throughput metrics on shallow repositories. By empirically measuring empty-container startup time and subtracting it from raw runtimes ($T_{\text{net}} = \max(0, T_{\text{raw}} - T_{\text{baseline}})$), the framework isolates intrinsic algorithmic scanning efficiency.
+    \item \textbf{Disambiguation of Multi-Hit and Encoded Credentials:} Scanners frequently emit multiple findings for a single credential across diff hunks and file contents, or alter token representations during multi-layer decoding. Our matching engine prevents artificial precision penalties by tracking ground-truth indices and enforcing one-to-one credential resolution.
+\end{itemize}

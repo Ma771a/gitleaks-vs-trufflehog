@@ -62,13 +62,17 @@ def apply_plot_style():
     })
 
 
+OLD_FIGURES_DIR = FIGURES_DIR / "old_fig"
+OLD_FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+
+
 def _save(stem: str):
-    """Saves the active figure in both 300 DPI PNG and vector SVG formats."""
+    # save figure in png and svg format into old_fig
     for ext in (".png", ".svg"):
-        out_file = FIGURES_DIR / f"{stem}{ext}"
+        out_file = OLD_FIGURES_DIR / f"{stem}{ext}"
         plt.savefig(out_file, dpi=PLOT_CONFIG.get("dpi", 300), bbox_inches="tight")
     plt.close()
-    print(f"    [OK] Saved {stem}.png & {stem}.svg")
+    print(f"    [OK] Saved {stem}.png & {stem}.svg in {OLD_FIGURES_DIR.name}/")
 
 
 def p_to_stars(p: float) -> str:
@@ -590,7 +594,7 @@ def main():
                 meta = runs_data.get("meta", {})
 
     apply_plot_style()
-    print(f"Generating 7 publication-grade figures in '{FIGURES_DIR}' (PNG + SVG)...")
+    print(f"Generating 7 publication-grade legacy figures in '{OLD_FIGURES_DIR}' (PNG + SVG)...")
 
     plot_execution_time_scaling(df_summary, meta)
     plot_throughput_comparison(df_summary, paired_tests)
@@ -600,7 +604,11 @@ def main():
     plot_memory_footprint(df_summary)
     plot_cicd_overhead(df_summary)
 
-    print(f"\n[OK] All 7 figures generated successfully in '{FIGURES_DIR}'.")
+    print(f"\n[OK] All 7 legacy figures generated successfully in '{OLD_FIGURES_DIR}'.\n")
+
+    # generate the 7 pecsn diagnostic figures
+    from src.plot_pecsn import plot_all_pecsn
+    plot_all_pecsn()
 
 
 if __name__ == "__main__":

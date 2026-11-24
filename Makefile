@@ -25,7 +25,7 @@ DATA_DIR     := data
 RESULTS_DIR  := results
 FIGURES_DIR  := figures
 
-.PHONY: all help setup check-docker pull-images data data-benchmarks data-synthetic benchmark evaluate disagreements plot clean clean-all
+.PHONY: all help setup check-docker pull-images data data-benchmarks data-synthetic benchmark evaluate disagreements plot plot-pecsn clean clean-all
 
 # Default target: executes full end-to-end benchmarking pipeline
 all: check-docker pull-images setup data benchmark evaluate plot
@@ -44,7 +44,8 @@ help:
 	@echo "  make data            - Fetch real-world benchmarks and generate synthetic repos"
 	@echo "  make benchmark       - Run TruffleHog and Gitleaks benchmarks via Docker"
 	@echo "  make evaluate        - Compute TP, FP, FN, Precision, Recall, and Throughput"
-	@echo "  make plot            - Generate performance and accuracy graphs"
+	@echo "  make plot            - generate all performance, accuracy, and pecsn diagnostic figures"
+	@echo "  make plot-pecsn      - generate only the 7 pecsn diagnostic figures"
 	@echo "  make clean           - Remove generated datasets, raw results, and plots"
 	@echo "  make clean-all       - Full reset (cleans outputs and removes .venv)"
 
@@ -104,6 +105,10 @@ evaluate: setup
 plot: setup
 	@echo "==> Generating plots and figures..."
 	@$(PYTHON) -m src.plot
+
+plot-pecsn: setup
+	@echo "==> generating pecsn benchmark figures..."
+	@$(PYTHON) -m src.plot_pecsn
 
 # ------------------------------------------------------------------------------
 # 4. Cross-Platform Cleanup

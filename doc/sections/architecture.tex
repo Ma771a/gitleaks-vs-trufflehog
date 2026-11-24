@@ -1,0 +1,104 @@
+\section{System Architecture \& Design}
+\label{sec:architecture}
+
+\subsection{High-Level Architecture}
+The benchmarking framework is structured as a modular, three-tier pipeline designed for strict reproducibility, automated execution, and statistical validation. As illustrated in the conceptual workflow in Figure~\ref{fig:architecture}, the system decouples data generation, containerized scanner execution, and post-execution statistical analysis:
+\begin{enumerate}
+    \item \textbf{Data Generation and Ingestion Tier:} Synthesizes version-controlled repositories across specified commit tiers while concurrently pulling and pinning external real-world repositories.
+    \item \textbf{Execution and Monitoring Engine:} Orchestrates the execution of Gitleaks and TruffleHog under isolated environments, sampling resident set size (RSS) memory consumption and recording high-precision timing deltas.
+    \item \textbf{Evaluation and Analytics Engine:} Normalizes disparate scanner outputs into a unified schema, performs context-aware matching against ground-truth catalogs, computes accuracy and performance metrics, and executes paired statistical hypothesis testing.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{|c|c|c|}
+        \hline
+        \textbf{1. Data Ingestion \& Generation} & \textbf{2. Execution Engine} & \textbf{3. Evaluation \& Analytics} \\
+        \hline
+        \begin{tabular}{c}
+            \texttt{config.py} \\
+            $\Downarrow$ \\
+            \texttt{generate\_synthetic.py} \\
+            \texttt{fetch\_benchmarks.py} \\
+            $\Downarrow$ \\
+            \textit{20 Synthetic Repos (4 Tiers $\times$ 5 Seeds)} \\
+            \textit{Flask History (5,173 Commits)} \\
+            \textit{OWASP WrongSecrets (24 GT Targets)} \\
+            \textit{Pallets Flask 3.0.0 (Clean Baseline)} \\
+            \textit{Ground Truth (1,622 Secrets)}
+        \end{tabular}
+        &
+        \begin{tabular}{c}
+            \texttt{run\_benchmark.py} \\
+            $\Downarrow$ \\
+            \texttt{GitleaksScanner} (v8.30.1) \\
+            \texttt{TrufflehogScanner} (v3.97.9) \\
+            $\Downarrow$ \\
+            Docker Container (2 CPUs pinned) \\
+            Async Memory Monitor (10ms) \\
+            1 Warm-up + 5 Measured Runs \\
+            Randomized Invocation Sequence \\
+            $\Downarrow$ \\
+            Raw Output JSON / NDJSON \\
+            \texttt{benchmark\_runs.json}
+        \end{tabular}
+        &
+        \begin{tabular}{c}
+            \texttt{evaluator.py} \& \texttt{disagreements.py} \\
+            $\Downarrow$ \\
+            Context Matching \& Decoding \\
+            \texttt{metrics.py} ($P, R, F_1, F_2$) \\
+            \texttt{stats.py} (Wilson, Bootstrap, McNemar) \\
+            $\Downarrow$ \\
+            \texttt{metrics\_summary.csv} \\
+            \texttt{pooled\_accuracy.csv} \\
+            \texttt{paired\_tests.json} \\
+            \texttt{disagreement\_summary.csv} \\
+            \texttt{false\_positive\_breakdown.csv} \\
+            \texttt{plot.py} \& \texttt{plot\_pecsn.py} $\to$ 14 Figs (PNG/SVG)
+        \end{tabular}
+        \\
+        \hline
+    \end{tabular}%
+    }
+    \caption{Three-tier architecture of the secret scanner benchmarking suite.}
+    \label{fig:architecture}
+\end{figure}
+
+\subsection{Technology Stack \& Tools}
+The benchmarking testbed is implemented in \textbf{Python 3.10+} (evaluated under Python 3.13 on AMD64). The architectural stack leverages official container images (\texttt{zricethezav/gitleaks:v8.30.1} and \texttt{trufflesecurity/trufflehog:3.97.9}) to guarantee environment immutability. Container resources are strictly pinned to $2$ CPU cores via \texttt{DOCKER\_CPU\_LIMIT} to ensure fair scheduling between TruffleHog's multi-threaded Go routines and Gitleaks. Low-level Git tree traversal and commit graph synthesis are managed via \texttt{GitPython}. Structural validation of RSA private keys is handled via the \texttt{cryptography} library. Physical memory utilization is monitored asynchronously at $10\,\text{ms}$ intervals using \texttt{psutil} and verified against Docker cgroup peak accounting. Tabular aggregation, inferential hypothesis testing, and publication-grade visualizations are generated using \texttt{pandas}, \texttt{scipy}, and \texttt{seaborn}.
+
+\subsection{Dataset Analysis \& Preprocessing}
+To assess detection efficacy without synthetic overfitting, the benchmarking suite constructs two complementary classes of test repositories:
+
+\subsubsection{Synthetic Multi-Tier Repositories}
+Implemented in \texttt{src/dataset/generate\_synthetic.py}, synthetic repositories model realistic software evolution across \textbf{4 commit depth tiers}: \textbf{50, 200, 500, and 1,000 commits}. By executing across \textbf{5 independent random seeds} ($42, 43, 44, 45, 46$), the framework generates \textbf{20 distinct repositories} containing an aggregate catalog of \textbf{1,622 injected secrets}. Each commit simulates modifications across a polyglot file tree (\texttt{.py}, \texttt{.js}, \texttt{.go}, \texttt{.json}, \texttt{.yaml}).
+\begin{itemize}
+    \item \textbf{Secret Taxonomy ($P_{\text{inject}} = 0.20$):} Each commit has a 20\% probability of injecting a secret from five primary classes:
+    \begin{enumerate}
+        \item \textit{AWS Access Key ID with Companion Secret:} Base32-compliant \texttt{AKIA[2-7A-Z]\string{16\string}} tokens paired with an accompanying 40-character Base64 Secret Access Key. This ensures TruffleHog's AWS detector, which requires co-located credentials, is fairly evaluated.
+        \item \textit{GitHub Personal Access Token (PAT):} 30 Base62 alphanumeric characters followed by a 6-character Base62 CRC32 checksum, prefixed with \texttt{ghp\_}. This ensures structural validity against TruffleHog's CRC32 validator.
+        \item \textit{Slack Bot Token:} Formatted as \texttt{xoxb-111111111111-}\allowbreak\texttt{222222222222-\string{24 chars\string}}.
+        \item \textit{PostgreSQL Database Connection URL:} Formatted as \texttt{postgres://svc\_app:\string{token\string}@}\allowbreak\texttt{db.internal.example.com:5432/appdb}, evaluating credentials embedded inside connection strings.
+        \item \textit{RSA Private Key:} Fully valid 1024-bit RSA private keys formatted in PEM blocks (\texttt{BEGIN RSA PRIVATE KEY}) generated dynamically via Python's \texttt{cryptography} library.
+    \end{enumerate}
+    \item \textbf{Secret Encoding Transformations ($P_{\text{encoded}} = 0.25$):} To test scanner decoding pipelines, 25\% of injected secrets are encoded using Base64, Hexadecimal, or URL-encoding before injection into repository source files.
+    \item \textbf{High-Entropy Distractor Injection ($P_{\text{distract}} = 0.15$):} To evaluate susceptibility to False Positives induced purely by Shannon entropy heuristics, non-secret strings (MD5 hashes, Git object SHAs, UUIDv4 tokens, and Base64-encoded strings) are injected into benign variables (e.g., \texttt{SESSION\_NONCE}).
+    \item \textbf{Commit Lifecycle Modeling ($P_{\text{delete}} = 0.05$):} Injected secrets face a 5\% probability of subsequent deletion in later commits. In the benchmark dataset, \textbf{462 secrets (28.5\%)} were deleted prior to HEAD (history-only), while \textbf{1,160 secrets (71.5\%)} remained present at HEAD, enabling empirical stratification between active HEAD leaks and historical commit deltas.
+\end{itemize}
+
+\subsubsection{Real-World Benchmarks}
+\begin{itemize}
+    \item \textbf{Pallets Flask (Tag \texttt{3.0.0}, Depth 1):} A mature production web framework ($3.04\,\text{MB}$) with zero intended secrets. Serves as the negative control baseline for empirical False Positive quantification.
+    \item \textbf{Pallets Flask Full History (5,173 Commits, 14.41 MB):} The complete multi-year commit history of Flask, serving as a real-world repository throughput and commit scaling benchmark.
+    \item \textbf{OWASP WrongSecrets (Commit \texttt{0beb10e}, 263.92 MB):} A complex, multi-language intentionally vulnerable target incorporating hardcoded secrets in Java code, Kubernetes manifests, Dockerfiles, and shell histories. Evaluated against an expanded $24$-secret ground-truth manifest to assess both vulnerability recall and real-world noise.
+\end{itemize}
+
+\subsection{Design Choices \& Methodological Rigor}
+\begin{itemize}
+    \item \textbf{Scanner Invocation Isolation \& CPU Pinning:} Scanners execute in isolated container processes with strict 600-second timeouts. Docker container CPU resources are constrained via \texttt{DOCKER\_CPU\_LIMIT=2} to standardize execution environments.
+    \item \textbf{Empty-Container Baseline Subtraction:} Container startup latency is measured via $N=5$ empty container invocations (\texttt{--version}). Net scan time is computed as $T_{\text{net}} = \max(0, T_{\text{raw}} - T_{\text{baseline}})$, isolating pure algorithmic scanning efficiency from container initialization overhead.
+    \item \textbf{Repeat Protocol \& Caching Mitigation:} Each scanner-repository pair undergoes 1 discarded warm-up execution followed by 5 measured repeats. The invocation order of Gitleaks and TruffleHog is randomized on each iteration to prevent bias from operating system page cache warming.
+    \item \textbf{Offline Execution Flags:} TruffleHog is invoked with \texttt{--no-verification} and \texttt{--no-update} to eliminate external network latency and prevent behavioral drift during benchmarking runs.
+\end{itemize}

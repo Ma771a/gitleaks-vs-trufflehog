@@ -64,3 +64,20 @@ BENCHMARK_REVIEW.md
 bin/
 *.zip
 
+# presentation artifacts and scripts
+*.pptx
+generate_presentation.py
+Secret_Scanner_Benchmark_Presentation.pptx
+
+# course materials, scratch and latex temp files
+course_materials/
+scratch/
+*.aux
+*.bbl
+*.blg
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+

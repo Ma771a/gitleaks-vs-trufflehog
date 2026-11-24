@@ -173,7 +173,7 @@ You can also run each pipeline stage independently:
 * **Danilo Parisi** ([@DaniloParisi03](https://github.com/DaniloParisi03))
 * **Mattia Correnti** ([@Ma771a](https://github.com/Ma771a))
 
-**Course:** ICT Risk Assessment (A.Y. 2024/2025)  
+**Course:** ICT Risk Assessment (A.Y. 2026/2027)  
 **Degree:** Master's Degree in Cybersecurity  
 **Institution:** University of Pisa (Università di Pisa)  
 **Supervisors:** Prof. Fabrizio Baiardi, Prof. Luca Deri, Dott. Vincenzo Sammartino

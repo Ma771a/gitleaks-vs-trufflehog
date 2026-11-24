@@ -1,7 +1,9 @@
 import base64
 import json
 import random
+import os
 import shutil
+import stat
 import urllib.parse
 import zlib
 from pathlib import Path
@@ -136,12 +138,31 @@ def render_snippet(secret_type: str, value: str, companion: Optional[str],
     return f"\n# Injected encoded secret ({encoding})\n{body}", enc_v
 
 
+def safe_rmtree(path: Path):
+    # remove directory tree and clear readonly flags for windows git objects
+    if not path.exists():
+        return
+    for root, dirs, files in os.walk(path):
+        for f in files:
+            p = os.path.join(root, f)
+            try:
+                os.chmod(p, stat.S_IWRITE)
+            except Exception:
+                pass
+        for d in dirs:
+            p = os.path.join(root, d)
+            try:
+                os.chmod(p, stat.S_IWRITE)
+            except Exception:
+                pass
+    shutil.rmtree(path, onerror=lambda func, p, exc: (os.chmod(p, stat.S_IWRITE), func(p)))
+
+
 def build_synthetic_repo(repo_name: str, total_commits: int, rng: random.Random) -> Tuple[Path, List[Dict]]:
     """Creates a local Git repository with injected secrets. Some secrets are later
     removed again (is_deleted=True, present_at_head=False) -- only history scanning can find those."""
     repo_path = SYNTHETIC_DATA_DIR / repo_name
-    if repo_path.exists():
-        shutil.rmtree(repo_path)
+    safe_rmtree(repo_path)
     repo_path.mkdir(parents=True, exist_ok=True)
 
     repo = git.Repo.init(repo_path)

@@ -1,0 +1,78 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Essential Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage{subcaption}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{cite}
+
+% Global code listing configuration
+\lstset{
+    columns=fullflexible,
+    keepspaces=true,
+    breaklines=true,
+    basicstyle=\small\ttfamily
+}
+
+% Setup graphicspath to find figures generated in figures/
+\graphicspath{{../figures/}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+% --- Metadata ---
+\title{
+    \textbf{Empirical Evaluation of Secret Scanning Tools in DevSecOps:}\\
+    \Large A Comparative Benchmark of Gitleaks and TruffleHog
+}
+\author{
+    \textbf{Danilo Parisi, Mattia Correnti} \\
+    \\
+    \small Master's Degree in Cybersecurity --- ICT Risk Assessment \\
+    \small University of Pisa \\
+    \small Advisors: Prof. Fabrizio Baiardi, Prof. Luca Deri, Dott. Vincenzo Sammartino
+}
+\date{Academic Year 2024/2025}
+
+\begin{document}
+
+\maketitle
+
+\input{sections/abstract}
+\newpage
+
+\tableofcontents
+\newpage
+
+\input{sections/introduction}
+\input{sections/architecture}
+\input{sections/implementation}
+\input{sections/results}
+\input{sections/limitations}
+
+% ==========================================
+% References & Appendices
+% ==========================================
+{\small
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+}
+
+\newpage
+\appendix
+\input{sections/appendix}
+
+\end{document}
