@@ -1,6 +1,6 @@
 import json
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -466,12 +466,20 @@ def plot_paired_differences(df: pd.DataFrame, paired_tests: Dict[str, Any]):
 # ==============================================================================
 # 6. Peak Memory Consumption Distribution (Docker cgroup incl. page cache)
 # ==============================================================================
-def plot_memory_footprint(df: pd.DataFrame):
+def plot_memory_footprint(df: pd.DataFrame, meta: Optional[Dict] = None):
     synth = df[df["tier"] != "real"].copy()
     real = df[df["tier"] == "real"].copy()
     if synth.empty:
         return
     synth["tier"] = synth["tier"].astype(int)
+
+    images = (meta or {}).get("images", {})
+    is_local = any(
+        str(info.get("digest", "")).startswith("local-binary:")
+        for info in images.values()
+        if isinstance(info, dict)
+    )
+    mem_ylabel = "Peak RSS Memory (MB)" if is_local else "Peak Memory — cgroup incl. page cache (MB)"
 
     fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(14, 5.5), gridspec_kw={"width_ratios": [1.4, 1.0]})
 
@@ -485,7 +493,7 @@ def plot_memory_footprint(df: pd.DataFrame):
 
     ax_left.set_title("(A) Synthetic Repositories Memory Scaling", weight="bold")
     ax_left.set_xlabel("Repository Commit Depth")
-    ax_left.set_ylabel("Peak Memory — cgroup incl. page cache (MB)")
+    ax_left.set_ylabel(mem_ylabel)
     sns.despine(ax=ax_left)
 
     if not real.empty:
@@ -506,16 +514,16 @@ def plot_memory_footprint(df: pd.DataFrame):
         ax_right.set_xticks(x)
         ax_right.set_xticklabels(repos, rotation=15, ha="right")
         ax_right.set_title("(B) Real-World Repositories Memory Footprint", weight="bold")
-        ax_right.set_ylabel("Peak Memory — cgroup incl. page cache (MB)")
+        ax_right.set_ylabel(mem_ylabel)
         ax_right.legend(loc="upper left", title="Scanner")
         sns.despine(ax=ax_right)
 
     fig.text(
         0.5, 0.01,
-        "Note: Memory sampled on the first (warm-up) run per repo/scanner pair via Docker cgroup (includes page cache; falls back to `docker stats` on Docker Desktop).",
+        "Note: Peak memory median per repo/scanner pair over dedicated monitored runs (process RSS via psutil in local-binary mode, or Docker cgroup).",
         ha="center", fontsize=8.5, style="italic",
     )
-    plt.suptitle("Peak Memory Consumption Distribution (Docker cgroup)", weight="bold", y=1.03)
+    plt.suptitle("Peak Memory Consumption Distribution", weight="bold", y=1.03)
     plt.tight_layout()
     _save("memory_footprint")
 
@@ -601,7 +609,7 @@ def main():
     plot_accuracy_comparison(df_summary, df_pooled, paired_tests)
     plot_recall_stratification(df_pooled, paired_tests)
     plot_paired_differences(df_summary, paired_tests)
-    plot_memory_footprint(df_summary)
+    plot_memory_footprint(df_summary, meta)
     plot_cicd_overhead(df_summary)
 
     print(f"\n[OK] All 7 legacy figures generated successfully in '{OLD_FIGURES_DIR}'.\n")

@@ -13,6 +13,7 @@ from config import (
     BENCHMARK_RUNS_FILE,
     DOCKER_CPU_LIMIT,
     MEASURED_RUNS,
+    MEMORY_RUNS,
     SHUFFLE_SEED,
     SYNTHETIC_DATA_DIR,
     WARMUP_RUNS,
@@ -49,7 +50,7 @@ def run_benchmarks():
 
     print("=" * 80)
     print(f"Benchmark: {len(repos)} repos x {len(scanners)} scanners x "
-          f"({WARMUP_RUNS} warm-up + {MEASURED_RUNS} measured) runs")
+          f"({WARMUP_RUNS} warm-up + {MEASURED_RUNS} measured + {MEMORY_RUNS} memory) runs")
     print("=" * 80)
 
     print("\n---> Measuring empty-container startup baseline...")
@@ -65,6 +66,7 @@ def run_benchmarks():
         "docker_cpu_limit": DOCKER_CPU_LIMIT,
         "warmup_runs": WARMUP_RUNS,
         "measured_runs": MEASURED_RUNS,
+        "memory_runs": MEMORY_RUNS,
         "shuffle_seed": SHUFFLE_SEED,
         "images": {sc.name: sc.image_info() for sc in scanners},
         "docker_baseline_sec": baseline,
@@ -84,21 +86,43 @@ def run_benchmarks():
                 if pair in failed_pairs:
                     continue  # no point repeating a timeout / crash
                 try:
-                    # Memory is sampled only on the first run of the pair so the
-                    # monitor thread never perturbs the later, timed runs.
-                    meta_run = scanner.scan(repo_path, monitor_memory=(rep == 0))
+                    # Run 0 and Runs 1-5 stay unmonitored so the memory thread never
+                    # confounds cold-start or steady-state latency measurements.
+                    meta_run = scanner.scan(repo_path, monitor_memory=False)
                 except Exception as e:
                     print(f"       Failed to run {scanner.name} on {repo_path.name}: {e}")
                     failed_pairs.add(pair)
                     continue
                 meta_run["run_index"] = rep
                 meta_run["warmup"] = warm
+                meta_run["phase"] = "warmup" if warm else "timed"
                 all_runs.append(meta_run)
                 tag = "warm-up" if warm else f"run {rep - WARMUP_RUNS + 1}/{MEASURED_RUNS}"
                 print(f"      {scanner.name.capitalize()} [{tag}]: "
                       f"{meta_run['execution_time_sec']}s | Findings: {meta_run['findings_count']}")
                 if meta_run["status"] != "SUCCESS":
                     failed_pairs.add(pair)
+
+        # Dedicated post-timing memory pass: excluded from all timing statistics.
+        for rep in range(MEMORY_RUNS):
+            order = scanners[:]
+            rng.shuffle(order)
+            for scanner in order:
+                pair = (scanner.name, repo_path.name)
+                if pair in failed_pairs:
+                    continue
+                try:
+                    meta_run = scanner.scan(repo_path, monitor_memory=True)
+                except Exception as e:
+                    print(f"       Failed memory run for {scanner.name} on {repo_path.name}: {e}")
+                    failed_pairs.add(pair)
+                    continue
+                meta_run["run_index"] = -1 - rep
+                meta_run["warmup"] = False
+                meta_run["phase"] = "memory"
+                all_runs.append(meta_run)
+                print(f"      {scanner.name.capitalize()} [mem {rep + 1}/{MEMORY_RUNS}]: "
+                      f"{meta_run['peak_memory_mb']} MB | {meta_run['execution_time_sec']}s")
 
     payload = {"meta": meta, "runs": all_runs}
     with open(BENCHMARK_RUNS_FILE, "w", encoding="utf-8") as f:

@@ -3,28 +3,19 @@
 % --- Essential Packages ---
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage[margin=2.2cm]{geometry}
 \usepackage{graphicx}
 \usepackage{hyperref}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
-\usepackage{listings}
 \usepackage{microtype}
-\usepackage{subcaption}
-\usepackage{tabularx}
 \usepackage{xcolor}
 \usepackage{cite}
 
-% Global code listing configuration
-\lstset{
-    columns=fullflexible,
-    keepspaces=true,
-    breaklines=true,
-    basicstyle=\small\ttfamily
-}
-
-% Setup graphicspath to find figures generated in figures/
-\graphicspath{{../figures/}}
+% Figures: first look in a local figures/ folder (Overleaf-friendly),
+% then fall back to the repository layout.
+\graphicspath{{figures/}{../figures/}{../figures/old_fig/}}
 
 \hypersetup{
     colorlinks=true,
@@ -45,7 +36,7 @@
     \small University of Pisa \\
     \small Advisors: Prof. Fabrizio Baiardi, Prof. Luca Deri, Dott. Vincenzo Sammartino
 }
-\date{Academic Year 2024/2025}
+\date{Academic Year 2026/2027}
 
 \begin{document}
 
@@ -62,17 +53,14 @@
 \input{sections/implementation}
 \input{sections/results}
 \input{sections/limitations}
+\input{sections/conclusion}
 
 % ==========================================
-% References & Appendices
+% References
 % ==========================================
 {\small
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 }
-
-\newpage
-\appendix
-\input{sections/appendix}
 
 \end{document}

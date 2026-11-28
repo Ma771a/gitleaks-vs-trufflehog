@@ -170,11 +170,12 @@ class DockerMemoryMonitor:
         self.peak_memory_mb = max(self.peak_memory_mb, mb)
 
     def _monitor(self) -> None:
-        deadline = time.time() + self.RESOLVE_DEADLINE_SEC
-        while self.cgroup_dir is None and time.time() < deadline and not self._stop.is_set():
-            self.cgroup_dir = self._resolve_cgroup_dir()
-            if self.cgroup_dir is None:
-                time.sleep(0.05)
+        if Path("/sys/fs/cgroup").exists():
+            deadline = time.time() + self.RESOLVE_DEADLINE_SEC
+            while self.cgroup_dir is None and time.time() < deadline and not self._stop.is_set():
+                self.cgroup_dir = self._resolve_cgroup_dir()
+                if self.cgroup_dir is None:
+                    time.sleep(0.05)
 
         if self.cgroup_dir is not None:
             while not self._stop.wait(self.CGROUP_POLL_SEC):

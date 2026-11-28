@@ -1,56 +1,30 @@
-\section{Critical Analysis, System Limitations \& Future Work}
+\section{Critical Analysis, Limitations \& Future Work}
 \label{sec:limitations}
 
-\subsection{Performance \& Scalability Constraints}
-While the benchmarking suite provides clear empirical metrics across synthetic and real-world targets, several operational constraints must be highlighted:
+\subsection{Performance \& Measurement Constraints}
 \begin{itemize}
-    \item \textbf{Process Startup Noise Floor:} On small commit histories ($50$ commits), raw execution timing is heavily dominated by virtualization and process initialization overhead ($0.314\,\text{s}$ for Gitleaks and $0.543\,\text{s}$ for TruffleHog). Consequently, throughput metrics on shallow repositories reflect host system process creation speed rather than pure regex or decoding algorithmic efficiency.
-    \item \textbf{Memory Buffer Expansion under Complex Codebases:} On the multi-language OWASP WrongSecrets repository ($263.92\,\text{MB}$), TruffleHog's peak memory surged to $600.10\,\text{MB}$ (and $406.04\,\text{MB}$ on \texttt{flask-history}). In resource-constrained CI/CD workers (such as shared runners with strict $512\,\text{MB}$ cgroup limits), TruffleHog risks triggering Out-Of-Memory (OOM) process termination unless heap buffers are explicitly throttled.
-    \item \textbf{Container CPU Sandboxing:} To eliminate variability from differing host core counts, container execution was pinned to $2$ CPU cores via \texttt{DOCKER\_CPU\_LIMIT=2}. However, when running outside Docker via local binary fallbacks, TruffleHog's Go runtime spawns worker threads across all host logical cores, which can alter raw throughput on developer workstations.
+    \item \textbf{Process Startup Noise Floor:} On shallow histories (50 commits), fixed initialization latency (0.476\,s for Gitleaks, 0.769\,s for TruffleHog) represents 29\%--51\% of raw wall-clock time, capping measurable throughput until amortized over deeper histories.
+    \item \textbf{Dedicated Post-Timing Memory Sampling:} Peak RSS is collected in a separate pass of 3 shuffled runs per scanner--repository pair (\texttt{MEMORY\_RUNS=3}) after the unmonitored warm-up and timed runs. This avoids perturbing latency and captures empirical intra-repository dispersion (IQR 0.10--4.30\,MB on synthetic repositories, rising to 21.94\,MB for TruffleHog on \texttt{owasp-wrongsecrets}), though 3 samples per pair still yield coarse spread estimates.
+    \item \textbf{Unpinned Host CPU Scheduling:} The recorded dataset was collected with native binaries, which are not CPU-pinned, on a 12-core host. TruffleHog's parallel workers benefit from cores that would not exist on a standard 2-vCPU CI container, so both its speed and its peak memory (628.12\,MB on \texttt{owasp-wrongsecrets}, 409.70\,MB on \texttt{flask-history}) may differ under container limits. Docker-constrained re-measurement is required before concluding that out-of-memory termination is likely on 512\,MB runners.
+    \item \textbf{Instrumentation:} \texttt{psutil} polling at 10\,ms can miss shorter allocation spikes, and the \texttt{--version} baseline captures process startup only, not scanner-specific initialization.
 \end{itemize}
 
-\subsection{Functional, Ground-Truth \& Methodological Limitations}
-A rigorous critical examination of our benchmarking methodology highlights key threats to validity and the mitigation steps incorporated into this benchmark revision:
+\subsection{Ground-Truth \& Methodological Limitations}
+\begin{itemize}
+    \item \textbf{Incomplete Real-World Ground Truth:} Many of the 30 Gitleaks and 21 TruffleHog candidate false positives on WrongSecrets are real, uncataloged secrets in Kubernetes manifests and configuration files, so apparent precision (0.434 and 0.250) is deflated. The manifest's labels largely follow Gitleaks rule names, so its recall figures may favor that tool. Clean controls remain necessary to estimate false-alarm rates, and we have only one (Flask).
+    \item \textbf{Generator Design Effects:} URL-encoding alters only Database URLs, so the URL-encoding result is confounded with token class. Distractor variable names carry no credential keywords, so perfect synthetic precision is partly by construction. Class sampling is uniform, which means a single class without a rule in one tool (Database URLs) costs it about 20\% of its recall.
+    \item \textbf{Uniform Synthetic Context:} Snippets follow predictable templates (\texttt{SECRET\_KEY}, \texttt{ENCODED\_CONFIG\_BLOB}). Synthetic recall therefore measures detector coverage and decoding rather than resilience to obfuscated or fragmented string literals, which a motivated attacker or careless developer might produce.
+    \item \textbf{Matcher Leniency:} The matcher uses normalized paths and 8-character substring overlap without line-number proximity ($\pm 5$ lines). TruffleHog missed all raw hexadecimal payloads (0/93).
+    \item \textbf{Statistical Caveats:} McNemar and KS tests treat individual secrets and runs as independent despite repository-level clustering (mitigated for $F_1/F_2$ by cluster bootstrapping). Per-tier Wilcoxon tests with $n=5$ pairs are descriptive only (minimum attainable exact $p=0.0625$).
+    \item \textbf{Default Configurations:} Both tools were run with default rules. Custom rules, allowlists and path exclusions, which are common in practice, were not evaluated and could change the comparison substantially.
+    \item \textbf{Reproducibility:} RSA keys come from the unseedable \texttt{cryptography} library, so the saved dataset and \texttt{ground\_truth.json} provide reproducibility rather than regeneration.
+\end{itemize}
 
-\subsubsection{Incomplete Real-World Ground Truth and Precision Distortion}
-In our evaluation of \textit{OWASP WrongSecrets}, Gitleaks reported $53$ findings (Precision $= 0.4340$) and TruffleHog reported $29$ findings (Precision $= 0.2500$) against our curated $24$-secret manifest. As detailed in our false-positive breakdown (\texttt{results/false\_positive\_breakdown.csv}), TruffleHog's candidate FPs consist of legitimate unmanifested tokens (e.g., $8$ Box tokens, $8$ Slack webhooks, $3$ JDBC strings, $1$ Postgres URL, $1$ PrivateKey) embedded in Kubernetes descriptors, Dockerfiles, and shell scripts. Because benchmark ground truth is rarely exhaustive, naive scoring mechanically penalizes legitimate detections as False Positives. We mitigated this by separating clean negative controls (\texttt{flask-sample}, where True Positives are guaranteed to be zero) from vulnerable discovery targets, and adding support for audited extra ground-truth manifests (\texttt{BENCHMARK\_EXTRA\_GT\_FILE}).
-
-\subsubsection{Matcher Fragility on Decoded and Formatted Payloads}
-Our context-aware matching engine compares normalized file paths and token substring overlap. When a scanner performs multi-layer decoding—such as TruffleHog decoding a Base64-encoded secret or stripping standard PEM delimiters from an RSA key—the extracted token value may diverge from the literal string stored in the ground-truth catalog. This results in tool-format False Negatives, underestimating detection capability. Although scanners report line numbers, line-range proximity fallbacks ($\pm 5$ lines) remain an important future enhancement for unformatted payload matching.
-
-\subsubsection{Synthetic Secret Generation \& Token Pairing}
-Earlier iterations of synthetic benchmarks suffered from two notable biases:
+\subsection{Targeted Future Work}
 \begin{enumerate}
-    \item \textit{Unpaired Token Suppression:} TruffleHog's AWS detector strictly requires co-located Access Key IDs and companion Secret Keys. In this benchmark revision, we upgraded \texttt{generate\_}\allowbreak\texttt{synthetic.py} to inject structurally valid 40-character companion keys alongside Base32 \texttt{AKIA} tokens, raising TruffleHog's synthetic AWS recall from $0.0\%$ to $92.64\%$.
-    \item \textit{Multi-Encoding Stress Testing:} We introduced a $25\%$ encoding probability across Base64, Hexadecimal, and URL-encoding. This confirmed TruffleHog's multi-layer Base64 decoding superiority ($100.0\%$ recall vs. Gitleaks' $70.48\%$), while exposing its limitation on raw hex-encoded credentials ($0.0\%$ vs. Gitleaks' $78.49\%$).
+    \item \textbf{Full WrongSecrets Audit:} Catalog all remaining exposures in \texttt{BENCHMARK\_\allowbreak EXTRA\_GT\_FILE}, ideally independently of scanner output.
+    \item \textbf{Line-Range Fallback Matching:} Add line-number tolerance ($\pm 5$ lines) alongside payload normalization.
+    \item \textbf{Docker-Enforced Limits \& Harder Injection:} Repeat the benchmark under \texttt{--cpus=2} and \texttt{--memory=512m}, and extend injection to split strings, YAML anchors, URL-encoded blobs of every token class, and credential-like variable names for distractors.
+    \item \textbf{Custom-Rule Comparison:} Add a PostgreSQL URI rule to Gitleaks and re-run, to separate ruleset coverage from engine capability.
+    \item \textbf{Mock Verification Sandbox:} Benchmark TruffleHog's live verification latency against a local mock HTTP responder instead of \texttt{--no-verification}.
 \end{enumerate}
-
-\subsubsection{Statistical Independence of Clustered Observations}
-Standard Wilson score intervals and McNemar tests assume independent observations. However, secrets in version control repositories are naturally clustered across commit trees and configuration files. To account for intra-repository correlation, composite $F_1$ and $F_2$ metrics in this benchmark are accompanied by repository-cluster percentile bootstrap intervals ($10,000$ resamples), preserving the cluster structure of the underlying commit history.
-
-\subsection{Environmental \& Architectural Dependencies}
-\begin{itemize}
-    \item \textbf{Memory Sampling Instrumentation:} Peak memory is captured via Docker cgroup accounting (including active page caches), falling back to high-frequency \texttt{psutil} daemon polling at 10ms intervals. Memory measurements on first runs include file cache initialization.
-    \item \textbf{Container Digest Audit Logging:} Scanner images are pinned to specific release tags (\texttt{v8.30.1} and \texttt{3.97.9}), with container metadata and executable checksums logged in \texttt{results/}\allowbreak\texttt{benchmark\_runs.json} to guarantee reproducible artifact provenance.
-\end{itemize}
-
-\subsection{Targeted Future Implementations}
-To address each identified limitation, we propose the following concrete engineering roadmap:
-\begin{enumerate}
-    \item \textbf{Exhaustive Real-World Ground Truth Audit:} Perform a line-by-line manual audit of OWASP WrongSecrets to catalog every embedded secret, establishing an absolute ground-truth baseline independent of scanner outputs.
-    \item \textbf{Resilient Multi-Criteria Matcher:} Implement a hybrid matching engine that incorporates:
-    \begin{itemize}
-        \item Canonical token normalization (decoding Base64 and hex strings prior to comparison).
-        \item Line-number and line-range tolerance ($\pm 5$ lines) as a fallback when literal substring values diverge.
-    \end{itemize}
-    \item \textbf{Dynamic Syntax Injection:} Expand synthetic generators to embed secrets within deeply nested AST structures, YAML anchors, environment templates, and compiled binaries.
-    \item \textbf{Active API Verification Benchmarking:} Formulate a mock credential verification sandbox to benchmark TruffleHog's live API validation without leaking traffic to live public endpoints.
-\end{enumerate}
-
-\subsection{Concluding Assessment \& Deployment Trade-Offs}
-This empirical benchmark demonstrates that neither tool is universally superior; rather, they serve fundamentally complementary roles in a modern DevSecOps architecture:
-\begin{itemize}
-    \item \textbf{Shift-Left Gating (Pre-Commit \& PR Blocking):} \textbf{Gitleaks} is the optimal choice. Its sub-second scanning latency ($<1.8\,\text{s}$ on 1,000 commits), minimal memory footprint ($<97\,\text{MB}$), and rapid tree traversal ensure instantaneous developer feedback without degrading pipeline velocity.
-    \item \textbf{Centralized Security Auditing (Scheduled Scans \& Incident Triage):} \textbf{TruffleHog} is the optimal choice. Its multi-layer archive decoding, native database URL detection, zero False Positive rate on clean production codebases, and live credential validation eliminate alert triage fatigue for enterprise security operations.
-\end{itemize}
-By deploying both scanners within a tiered defense-in-depth framework—Gitleaks at the developer boundary and TruffleHog at the centralized audit boundary—organizations can maximize detection coverage while preserving development velocity.

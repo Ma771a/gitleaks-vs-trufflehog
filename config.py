@@ -73,6 +73,7 @@ DOCKER_CPU_LIMIT: Optional[str] = None if _cpu in ("", "0") else _cpu
 # ==============================================================================
 WARMUP_RUNS = 1
 MEASURED_RUNS = 5
+MEMORY_RUNS = 3
 SHUFFLE_SEED = 1234
 
 # Empty-container runs used to estimate fixed Docker startup cost per scanner.

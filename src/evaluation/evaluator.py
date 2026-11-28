@@ -247,7 +247,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
     for (scanner_name, repo_name), pair_runs in sorted(by_pair.items()):
         ok = [r for r in pair_runs if r.get("status") == "SUCCESS"]
-        timed = [r for r in ok if not r.get("warmup", False)]
+        timed = [r for r in ok if not r.get("warmup", False) and r.get("phase", "timed") != "memory"]
 
         if not timed:
             continue
@@ -279,7 +279,10 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
         tp_q25, tp_q75 = (float(x) for x in np.percentile(throughputs, [25, 75]))
         tp_iqr = tp_q75 - tp_q25
 
-        ram_vals = [r.get("peak_memory_mb", 0.0) for r in ok if r.get("peak_memory_mb", 0.0) > 0]
+        mem_runs = [r for r in ok if r.get("phase") == "memory" and r.get("peak_memory_mb", 0.0) > 0]
+        if not mem_runs:
+            mem_runs = [r for r in ok if r.get("peak_memory_mb", 0.0) > 0]
+        ram_vals = [r["peak_memory_mb"] for r in mem_runs]
         if not ram_vals:
             ram_vals = [r.get("peak_memory_mb", 0.0) for r in timed]
         ram_arr = np.array(ram_vals, dtype=float) if ram_vals else np.array([0.0])

@@ -133,16 +133,42 @@ def fmt_p_val(p: Optional[float]) -> str:
     return f"p={p:.3f}"
 
 
+def _filter_timing_runs(runs_data: Dict[str, Any], include_warmup: bool = True) -> pd.DataFrame:
+    """Extracts successful non-memory runs from benchmark_runs.json."""
+    runs = runs_data.get("runs", [])
+    if not runs:
+        return pd.DataFrame()
+    df = pd.DataFrame(runs)
+    if df.empty:
+        return df
+    if "status" in df.columns:
+        df = df[df["status"] == "SUCCESS"]
+    if "phase" in df.columns:
+        df = df[df["phase"] != "memory"]
+    if not include_warmup and "warmup" in df.columns:
+        df = df[~df["warmup"]]
+    return df.copy()
+
+
+def _memory_labels(runs_data: Optional[Dict[str, Any]]) -> Tuple[str, str]:
+    """Returns (axis_label, footnote_label) matching the actual memory backend used."""
+    images = (runs_data or {}).get("meta", {}).get("images", {})
+    is_local = any(
+        str(info.get("digest", "")).startswith("local-binary:")
+        for info in images.values()
+        if isinstance(info, dict)
+    )
+    if is_local:
+        return "Peak RSS Memory (MB)", "Peak process RSS (MB)"
+    return "Peak Memory — cgroup incl. cache (MB)", "Peak container cgroup RAM (MB)"
+
+
 # ==============================================================================
 # 1. Warm-up Convergence & Cache Settling Analysis
 # ==============================================================================
 def plot_warmup_convergence(runs_data: Dict[str, Any], output_dir: Optional[Path] = None) -> None:
     """Plots transient warm-up trajectories vs steady-state settling with Student-t CI bands and error bars."""
-    runs = runs_data.get("runs", [])
-    if not runs:
-        return
-
-    df_runs = pd.DataFrame(runs)
+    df_runs = _filter_timing_runs(runs_data, include_warmup=True)
     if df_runs.empty or "execution_time_sec" not in df_runs.columns or "scanner" not in df_runs.columns:
         return
 
@@ -279,17 +305,18 @@ def plot_warmup_convergence(runs_data: Dict[str, Any], output_dir: Optional[Path
         max_y = max(max_ghost, max_mean_ci)
         ax.set_ylim(0, max_y * 1.28)
         ax.set_xticks(run_indices)
-        ax.set_xticklabels(["0 (Cold)", "1", "2", "3", "4", "5"])
+        ax.set_xticklabels(["0 (Cold)" if ri == 0 else str(ri) for ri in run_indices])
         ax.set_xlabel("Benchmark Iteration (Run Index)")
         ax.set_ylabel("Raw Wall-Clock Duration (s)")
         ax.set_title(f"({chr(65 + idx)}) {style['label']} Transient Warm-up Dynamics", weight="bold")
         ax.legend(loc="upper left", fontsize=8.5, framealpha=0.92)
         sns.despine(ax=ax)
 
+    n_repos_total = df_runs["repo_name"].nunique()
     fig.text(
         0.5,
         0.01,
-        "Note: Ghost trajectories represent N=23 individual repositories; solid line = ensemble mean; shaded ribbon & bars = Student-$t$ 95% CI. Run 0 (cold initialization & page cache fill) is excluded from steady-state benchmarks.",
+        f"Note: Ghost trajectories represent N={n_repos_total} individual repositories; solid line = ensemble mean; shaded ribbon & bars = Student-$t$ 95% CI. Run 0 (cold initialization & page cache fill) is excluded from steady-state benchmarks.",
         ha="center",
         fontsize=8.5,
         style="italic",
@@ -304,20 +331,15 @@ def plot_warmup_convergence(runs_data: Dict[str, Any], output_dir: Optional[Path
 # ==============================================================================
 def plot_empirical_cdf(runs_data: Dict[str, Any], df_summary: pd.DataFrame, output_dir: Optional[Path] = None) -> None:
     """Generates non-parametric eCDFs of Latency and Peak Memory with P50, P95, P99 markers."""
-    runs = runs_data.get("runs", [])
-    if not runs or df_summary.empty:
-        return
-
-    df_runs = pd.DataFrame(runs)
+    measured_runs = _filter_timing_runs(runs_data, include_warmup=False)
     if (
-        df_runs.empty
-        or "execution_time_sec" not in df_runs.columns
-        or "scanner" not in df_runs.columns
+        measured_runs.empty
+        or df_summary.empty
+        or "execution_time_sec" not in measured_runs.columns
+        or "scanner" not in measured_runs.columns
         or "peak_ram_median_mb" not in df_summary.columns
     ):
         return
-
-    measured_runs = df_runs[~df_runs.get("warmup", False)].copy()
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
     scanners = ["gitleaks", "trufflehog"]
@@ -459,16 +481,19 @@ def plot_empirical_cdf(runs_data: Dict[str, Any], df_summary: pd.DataFrame, outp
     handles_mem = [mem_lines["gitleaks"], mem_lines["trufflehog"], p50_marker, p95_marker, p99_marker]
     ax_mem.legend(handles=handles_mem, loc="upper left", framealpha=0.92, fontsize=8.5)
 
+    mem_axis_label, _ = _memory_labels(runs_data)
     ax_mem.set_title("(B) Peak Memory Empirical CDF (RAM Footprint)", weight="bold")
-    ax_mem.set_xlabel("Peak Memory Consumption — cgroup incl. cache (MB)")
+    ax_mem.set_xlabel(mem_axis_label)
     ax_mem.set_ylabel(r"Empirical Cumulative Probability $P(X \leq x)$")
     ax_mem.set_ylim(-0.02, 1.05)
     sns.despine(ax=ax_mem)
 
+    n_lat = len(lat_data["gitleaks"])
+    n_mem = len(mem_data["gitleaks"])
     fig.text(
         0.5,
         0.01,
-        "Markers denote non-parametric percentiles: Circle = $P_{50}$ (Median), Square = $P_{95}$, Triangle = $P_{99}$. Latency evaluated over N=115 measured runs per scanner; Memory evaluated over N=23 unique repositories.",
+        f"Markers denote non-parametric percentiles: Circle = $P_{{50}}$ (Median), Square = $P_{{95}}$, Triangle = $P_{{99}}$. Latency evaluated over N={n_lat} measured runs per scanner; Memory evaluated as per-repository medians over N={n_mem} unique repositories.",
         ha="center",
         fontsize=8.5,
         style="italic",
@@ -481,7 +506,11 @@ def plot_empirical_cdf(runs_data: Dict[str, Any], df_summary: pd.DataFrame, outp
 # ==============================================================================
 # 3. Throughput vs Memory Dual-Axis Frontier
 # ==============================================================================
-def plot_trade_off_frontier(df_summary: pd.DataFrame, output_dir: Optional[Path] = None) -> None:
+def plot_trade_off_frontier(
+    df_summary: pd.DataFrame,
+    runs_data: Optional[Dict[str, Any]] = None,
+    output_dir: Optional[Path] = None,
+) -> None:
     """Plots dual-axis operating frontiers (Throughput vs RAM) across commit depth tiers."""
     if df_summary.empty or "tier" not in df_summary.columns or "scanner" not in df_summary.columns:
         return
@@ -564,7 +593,8 @@ def plot_trade_off_frontier(df_summary: pd.DataFrame, output_dir: Optional[Path]
             label="Peak Memory (MB)",
             zorder=4,
         )
-        ax2.set_ylabel("Peak Memory — cgroup (MB)", color="#d62728", weight="bold")
+        mem_axis_label, mem_note_label = _memory_labels(runs_data)
+        ax2.set_ylabel(mem_axis_label, color="#d62728", weight="bold")
         ax2.tick_params(axis="y", labelcolor="#d62728")
         ax2.grid(False)  # Avoid conflicting grid lines from twin axis
 
@@ -588,17 +618,19 @@ def plot_trade_off_frontier(df_summary: pd.DataFrame, output_dir: Optional[Path]
                     arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.5),
                     fontsize=8.5,
                     weight="bold",
-                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.9),
+                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.95),
+                    zorder=10,
                 )
             else:
                 ax1.annotate(
                     f"Throughput Saturation\n({knee_y:.0f} cps @ {knee_ram:.0f}MB RAM)",
                     xy=(knee_t, knee_y),
-                    xytext=(knee_t - 260, knee_y + 60),
+                    xytext=(knee_t + 30, knee_y - 55),
                     arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.5),
                     fontsize=8.5,
                     weight="bold",
-                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.9),
+                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.95),
+                    zorder=10,
                 )
 
         # Combined Legend
@@ -615,7 +647,7 @@ def plot_trade_off_frontier(df_summary: pd.DataFrame, output_dir: Optional[Path]
     fig.text(
         0.5,
         0.01,
-        "Left Axis (Blue): Commit scanning throughput (commits/s); Right Axis (Red): Peak container cgroup RAM (MB). Error bars represent Student-$t$ 95% confidence intervals over N=5 seeds per tier.",
+        f"Left Axis (Blue): Commit scanning throughput (commits/s); Right Axis (Red): {mem_note_label}. Error bars represent Student-$t$ 95% confidence intervals over N=5 seeds per tier.",
         ha="center",
         fontsize=8.5,
         style="italic",
@@ -856,7 +888,8 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
                 arrowprops=dict(arrowstyle="->", color=truff_shades[t_idx % len(truff_shades)], lw=1.5),
                 fontsize=8.5,
                 weight="bold",
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=truff_shades[t_idx % len(truff_shades)], alpha=0.9),
+                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=truff_shades[t_idx % len(truff_shades)], alpha=0.95),
+                zorder=10,
             )
 
             crossing_g = g_time / 0.05
@@ -868,7 +901,8 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
                 arrowprops=dict(arrowstyle="->", color=git_shades[t_idx % len(git_shades)], lw=1.5),
                 fontsize=8.5,
                 weight="bold",
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=git_shades[t_idx % len(git_shades)], alpha=0.9),
+                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=git_shades[t_idx % len(git_shades)], alpha=0.95),
+                zorder=10,
             )
 
     # Formatting and Ceiling Headroom Expansion
@@ -1120,16 +1154,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
 # ==============================================================================
 def plot_execution_time_distribution(runs_data: Dict[str, Any], output_dir: Optional[Path] = None) -> None:
     """Plots log-scale execution time distributions with worst-case Max markers and a bottom CoV strip."""
-    runs = runs_data.get("runs", [])
-    if not runs:
-        return
-
-    df_runs = pd.DataFrame(runs)
-    if df_runs.empty or "execution_time_sec" not in df_runs.columns or "scanner" not in df_runs.columns:
-        return
-
-    measured = df_runs[~df_runs.get("warmup", False)].copy()
-    if measured.empty:
+    measured = _filter_timing_runs(runs_data, include_warmup=False)
+    if measured.empty or "execution_time_sec" not in measured.columns or "scanner" not in measured.columns:
         return
 
     # Extract tier from repo_name
@@ -1368,7 +1394,7 @@ def plot_all_pecsn(output_dir: Optional[Path] = None) -> None:
 
     plot_warmup_convergence(runs_data, output_dir=out_dir)
     plot_empirical_cdf(runs_data, df_summary, output_dir=out_dir)
-    plot_trade_off_frontier(df_summary, output_dir=out_dir)
+    plot_trade_off_frontier(df_summary, runs_data=runs_data, output_dir=out_dir)
     plot_secret_concordance(df_disagreement, paired_tests, output_dir=out_dir)
     plot_cicd_budget_contour(df_summary, output_dir=out_dir)
     plot_accuracy_table(df_pooled, paired_tests, output_dir=out_dir)
