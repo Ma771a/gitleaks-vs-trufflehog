@@ -5,83 +5,102 @@
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-This repository contains the experimental secret-scanning benchmark suite developed for the **ICT Risk Assessment** course (M.Sc. in Cybersecurity, University of Pisa). The suite implements a fully automated, statistically rigorous benchmarking pipeline that evaluates and compares **Gitleaks (v8.30.1)** and **TruffleHog (v3.97.9)** across synthetic and real-world software repositories.
+This repository contains the experimental secret-scanning benchmark suite developed for the **ICT Risk Assessment** course (M.Sc. in Cybersecurity, University of Pisa). The suite implements an automated, reproducible benchmarking pipeline that evaluates and compares **Gitleaks (v8.30.1)** and **TruffleHog (3.97.9)** across synthetic and real-world Git repositories.
 
-Detailed findings, statistical interpretations, and DevSecOps trade-offs are documented in [`REPORT.md`](REPORT.md).
+Detailed empirical findings, statistical interpretations, and DevSecOps trade-offs are documented in [`REPORT.md`](REPORT.md).
 
 ---
 
 ## Key Features & Methodological Rigor
 
 1. **Multi-Tier & Multi-Seed Synthetic Generation:**
-   - 6 commit depth tiers: `50`, `100`, `200`, `500`, `1,000`, `2,000` commits.
-   - 5 independent random seeds (`42, 43, 44, 45, 46`) producing 30 distinct synthetic Git repositories.
-   - Cryptographically valid 1024-bit PEM-encoded RSA keys generated via `cryptography`.
-   - Structurally valid GitHub PATs (30 Base62 chars + 6 Base62 CRC32 checksums prefixed with `ghp_`) matching TruffleHog's CRC32 validator.
-   - AWS Access Keys compliant with RFC 4648 Base32 (`[A-Z2-7]{16}`).
-   - Git lifecycle tracking: realistic deletion probability (`DELETION_PROBABILITY = 0.05`) to stratify detection between HEAD-present and history-only leaks.
-   - High-entropy distractor injection (`DISTRACTOR_INJECTION_PROBABILITY = 0.15`) using MD5, SHA-1, UUIDv4, and Base64 non-secrets to evaluate False Positives.
+   - **4 commit depth tiers:** `50`, `200`, `500`, `1,000` commits (plus initial repository setup commit).
+   - **5 independent random seeds** (`42, 43, 44, 45, 46`) producing **20 synthetic Git repositories** (`1,622` injected secrets across `.py`, `.js`, `.go`, `.json`, `.yaml`, and `.env.example` files).
+   - **5 balanced secret classes:**
+     - RFC 4648 Base32 AWS Access Key IDs (`AKIA[A-Z2-7]{16}`) paired with co-located 40-character Secret Access Keys.
+     - Structurally valid GitHub Personal Access Tokens (`ghp_` + 30 Base62 characters + 6-character Base62 CRC32 checksum).
+     - Slack Bot Tokens (`xoxb-111111111111-222222222222-...`).
+     - PostgreSQL connection URIs (`postgres://svc_app:...@db.internal.example.com:5432/appdb`).
+     - Cryptographically valid 1024-bit PEM-encoded RSA private keys generated via `cryptography`.
+   - **Encoding transformations** (`ENCODED_SECRET_PROBABILITY = 0.25` on non-PEM tokens): Base64, hexadecimal, and URL-encoding (`226` realized encoded secrets).
+   - **Git commit lifecycle tracking** (`DELETION_PROBABILITY = 0.05`): stratifies recall between active HEAD secrets (`1,160`) and deleted history-only secrets (`462`).
+   - **High-entropy distractors** (`DISTRACTOR_INJECTION_PROBABILITY = 0.15`): MD5 hashes, Git SHA-1 hashes, UUID v4 strings, and Base64 nonces assigned to `SESSION_NONCE`.
 
 2. **Real-World Repository Baselines:**
-   - Clean production baseline: `pallets/flask` (tag `3.0.0`, depth 1) to establish empirical True Negative / False Positive bounds.
-   - Full-history scaling baseline: `pallets/flask` with complete commit history (3,900+ commits).
-   - Vulnerability benchmark: `OWASP/wrongsecrets` (pinned commit `0beb10edef918533dd7a6b01045e163d53caa701`).
+   - **Clean production baseline:** `pallets/flask` (tag `3.0.0`, depth 1, `3.04 MB`) to evaluate false-positive rates on benign code (`CLEAN_BASELINE_REPOS`).
+   - **Full-history scaling baseline:** `pallets/flask` complete upstream commit graph (`5,173` commits, `14.41 MB`) for large-history performance profiling (`PERFORMANCE_ONLY_REPOS`).
+   - **Vulnerability benchmark:** `OWASP/wrongsecrets` (pinned commit `0beb10edef918533dd7a6b01045e163d53caa701`, `263.92 MB`) scored against a 24-target curated manifest.
 
 3. **Execution Protocol & Fairness:**
-   - Containerized execution via official Docker images (`zricethezav/gitleaks:v8.30.1` and `trufflesecurity/trufflehog:v3.97.9`) with pinned digests recorded in metadata.
-   - Local binary fallback (`bin/gitleaks.exe` and `bin/trufflehog.exe`) with `psutil` RSS memory tracking for environments without Docker.
-   - Repeat protocol: 1 discarded warm-up run + 5 measured timed runs per scanner/repo pair.
-   - Scanner order randomized on each repeat to avoid fixed-order caching artifacts.
-   - Empty-container baseline subtraction (`BASELINE_RUNS = 5`) isolating raw scanner execution time from container runtime startup overhead.
+   - **Containerized primary runner:** Official pinned Docker images (`zricethezav/gitleaks:v8.30.1` and `trufflesecurity/trufflehog:3.97.9`) with CPU allocation limited via `DOCKER_CPU_LIMIT = 2` (`--cpus=2`), Linux cgroup memory monitoring (`memory.peak` / `memory.current`), and `docker stats` fallback.
+   - **Local-binary fallback:** Host executables (`bin/gitleaks.exe` and `bin/trufflehog.exe` or system `PATH`) with `psutil` 10 ms RSS monitoring across parent and child processes when Docker is unavailable. *(Note: the recorded results in `results/` were collected on Windows 11 in local-binary mode without OS CPU pinning.)*
+   - **Clean separation of timing and memory:** `1` discarded warm-up run (Run 0) + `5` shuffled measured runs (Runs 1–5) executed unmonitored, followed by `3` dedicated post-timing memory-monitored runs (`MEMORY_RUNS = 3`, tagged `phase = "memory"`).
+   - **Startup baseline subtraction** (`BASELINE_RUNS = 5` empty `--version` invocations) and offline execution flags (`--no-verification`, `--no-update` for TruffleHog; `--no-banner`, `--redact=0` for Gitleaks).
 
-4. **Statistical Rigor:**
-   - **Wilson Score 95% Confidence Intervals** for Precision and Recall.
-   - **10,000-resample Percentile Bootstrap 95% Confidence Intervals** for $F_1$ and $F_2$ scores.
-   - **Hodges-Lehmann Pseudo-Median Paired Differences** ($\Delta = \text{TruffleHog} - \text{Gitleaks}$) with 95% bootstrap CIs.
-   - **Two-sided Wilcoxon Signed-Rank Tests** with **Holm-Bonferroni FWER correction** across performance and accuracy metrics.
-   - **Exact McNemar Tests** evaluating paired discordant detection outcomes on the pooled dataset, stratified by token type and Git commit lifecycle.
+4. **Statistical Evaluation & Diagnostics:**
+   - **Wilson score 95% confidence intervals** for Precision and Recall.
+   - **10,000-resample repository-cluster percentile bootstrap 95% CIs** for $F_1$, $F_2$, and Hodges-Lehmann shifts (with Poisson FP modeling on single real-world targets).
+   - **Two-sided Wilcoxon signed-rank tests** with **Holm-Bonferroni FWER adjustment**, **Hodges-Lehmann pseudo-median paired shifts**, and **rank-biserial correlations**.
+   - **Two-sample Kolmogorov-Smirnov (KS) tests** on latency and peak memory eCDFs, **Theil-Sen robust regression** for scaling slopes, and **exact two-sided McNemar tests** on per-secret discordance.
 
 ---
 
 ## Repository Structure
 
 ```text
-├── config.py                 # Central benchmark configuration, tiers, seeds, Docker images
-├── Makefile                  # Cross-platform automation (Windows, Linux, macOS)
-├── requirements.txt          # Python dependencies (GitPython, scipy, pandas, seaborn, etc.)
-├── REPORT.md                 # Comprehensive benchmarking report & statistical analysis
+├── config.py                 # Central configuration (tiers, seeds, CPU limits, Docker images)
+├── Makefile                  # Cross-platform automation (Windows NT, Linux, macOS)
+├── requirements.txt          # Python dependencies (GitPython, psutil, pandas, scipy, etc.)
+├── README.md                 # Project overview and usage guide
+├── REPORT.md                 # Empirical benchmark report and statistical analysis (Markdown)
 ├── data/
-│   ├── ground_truth.json     # Curated ground truth for all synthetic repositories
-│   ├── benchmark_ground_truth.json
+│   ├── ground_truth.json     # Synthetic ground-truth manifest (1,622 secrets)
+│   ├── benchmark_ground_truth.json # Real-world manifest (OWASP WrongSecrets 24 targets)
 │   ├── synthetic/            # Generated synthetic Git repositories (ignored by git)
 │   └── benchmarks/           # Cloned real-world repositories (ignored by git)
 ├── results/
-│   ├── benchmark_runs.json   # Full raw run metadata, timestamps, container digests
-│   ├── metrics_summary.csv   # Per-scanner × repo × seed aggregated metrics
-│   ├── pooled_accuracy.csv   # Micro-averaged pooled accuracy with Wilson & bootstrap CIs
-│   └── paired_tests.json     # Wilcoxon, Hodges-Lehmann, Holm-Bonferroni & McNemar results
-├── figures/                  # Publication-grade figures generated in 300 DPI PNG & SVG
-│   ├── execution_time_scaling.{png,svg}
-│   ├── throughput_comparison.{png,svg}
-│   ├── accuracy_comparison.{png,svg}
-│   ├── recall_stratification.{png,svg}
-│   ├── paired_differences.{png,svg}
-│   ├── memory_footprint.{png,svg}
-│   └── cicd_overhead.{png,svg}
+│   ├── benchmark_runs.json   # Raw run telemetry, baselines, timings, memory, image digests
+│   ├── metrics_summary.csv   # Per-(scanner, repo) performance and classification metrics
+│   ├── pooled_accuracy.csv   # Pooled synthetic & real accuracy with Wilson/bootstrap CIs
+│   ├── paired_tests.json     # Wilcoxon, Hodges-Lehmann, Holm-Bonferroni & McNemar outputs
+│   ├── per_secret_outcomes.csv    # Secret-by-secret detection outcome matrix
+│   ├── discordant_secrets.csv     # Secrets detected by only one scanner
+│   ├── disagreement_summary.csv   # Grouped discordance counts with exact McNemar p-values
+│   ├── false_positives.csv        # Detailed candidate false-positive findings
+│   └── false_positive_breakdown.csv # Aggregated false-positive counts by rule and repository
+├── figures/                  # 7 primary diagnostic figures (300 DPI PNG & SVG)
+│   ├── warmup_convergence.{png,svg}
+│   ├── empirical_cdf.{png,svg}
+│   ├── trade_off_frontier.{png,svg}
+│   ├── secret_concordance.{png,svg}
+│   ├── cicd_budget_contour.{png,svg}
+│   ├── accuracy_table.{png,svg}
+│   ├── execution_time_distribution.{png,svg}
+│   └── old_fig/              # 7 baseline plots generated by src/plot.py
+│       ├── execution_time_scaling.{png,svg}
+│       ├── throughput_comparison.{png,svg}
+│       ├── accuracy_comparison.{png,svg}
+│       ├── recall_stratification.{png,svg}
+│       ├── paired_differences.{png,svg}
+│       ├── memory_footprint.{png,svg}
+│       └── cicd_overhead.{png,svg}
 └── src/
     ├── dataset/
-    │   ├── fetch_benchmarks.py   # Clones real-world repos with pinned commits
-    │   ├── generate_synthetic.py # Multi-seed synthetic repository & ground truth generator
-    │   └── benchmark_manifest.py # Real-world repository manifests
+    │   ├── fetch_benchmarks.py    # Clones pinned real-world repositories
+    │   ├── generate_synthetic.py  # Seeded synthetic repo & ground-truth generator
+    │   └── benchmark_manifest.py  # Curated WrongSecrets and Flask manifests
     ├── scanners/
-    │   ├── base.py               # Abstract scanner harness, cgroup & psutil memory monitors
-    │   ├── gitleaks.py           # Gitleaks scanner wrapper & report parser
-    │   └── trufflehog.py         # TruffleHog scanner wrapper & NDJSON parser
+    │   ├── base.py                # Abstract runner, Docker cgroup & psutil RSS monitors
+    │   ├── gitleaks.py            # Gitleaks wrapper & JSON report parser
+    │   └── trufflehog.py          # TruffleHog wrapper & NDJSON stream parser
     ├── evaluation/
-    │   ├── metrics.py            # Precision, Recall, F-beta, Throughput, CI/CD overhead
-    │   ├── stats.py              # Wilson CI, bootstrap, Hodges-Lehmann, Wilcoxon, McNemar
-    │   └── evaluator.py          # Summary generator, pooling, paired tests
-    └── plot.py                   # Generates all 7 publication-grade figures
+    │   ├── metrics.py             # Precision, Recall, F-beta, Throughput
+    │   ├── stats.py               # Wilson CI, cluster bootstrap, HL, Wilcoxon, McNemar
+    │   ├── evaluator.py           # Ground-truth matcher, metric aggregation & hypothesis tests
+    │   └── disagreements.py       # CLI diagnostic summary for discordant pairs & FPs
+    ├── run_benchmark.py           # Randomized warm-up, timed & dedicated memory runner
+    ├── plot.py                    # Generates old_fig/ baseline charts and invokes plot_pecsn.py
+    └── plot_pecsn.py              # Generates the 7 primary diagnostic figures in figures/
 ```
 
 ---
@@ -91,8 +110,8 @@ Detailed findings, statistical interpretations, and DevSecOps trade-offs are doc
 ### Requirements
 - **Python:** 3.10 or higher
 - **Git:** 2.30 or higher installed and on `PATH`
-- **Container Runtime (Recommended):** Docker daemon running (Docker Desktop on Windows/macOS, or Docker Engine on Linux)
-- *(Optional)* Local scanner binaries in `bin/` or system `PATH` if executing without Docker.
+- **Container Runtime (Recommended for CPU-pinned runs):** Docker daemon running (Docker Desktop on Windows/macOS, or Docker Engine on Linux)
+- *(Optional Fallback)* Local executables (`gitleaks` / `gitleaks.exe` and `trufflehog` / `trufflehog.exe`) placed under `bin/` or available on `PATH` if executing directly without Docker.
 
 ### Environment Setup
 ```bash
@@ -117,14 +136,14 @@ pip install -r requirements.txt
 
 ## Quickstart: Running the Pipeline
 
-### End-to-End Execution (Recommended)
-To run the complete automated pipeline (download images, generate datasets, execute benchmarks, evaluate metrics, and generate figures):
+### End-to-End Execution (Docker Required for `make all`)
+To execute the full containerized pipeline (check Docker, pull pinned images, prepare datasets, run scans, evaluate metrics, and render all figures):
 ```bash
 make all
 ```
 
 ### Step-by-Step Execution
-You can also run each pipeline stage independently:
+You can run each stage independently (use the Python module invocations directly if running with local binaries without Docker):
 
 1. **Pull Docker Images:**
    ```bash
@@ -142,28 +161,32 @@ You can also run each pipeline stage independently:
 3. **Execute Benchmark Scans:**
    ```bash
    make benchmark
-   # Or:
+   # Or directly (uses Docker if running, otherwise local bin/ fallback):
    python -m src.run_benchmark
    ```
 
-4. **Evaluate Metrics & Statistical Tests:**
+4. **Evaluate Metrics & Inspect Disagreements:**
    ```bash
    make evaluate
-   # Or:
+   make disagreements
+   # Or directly:
    python -m src.evaluation.evaluator
+   python -m src.evaluation.disagreements
    ```
 
 5. **Generate Publication Figures:**
    ```bash
-   make plot
-   # Or:
+   make plot        # Generates all 7 primary figures (figures/) + 7 legacy figures (figures/old_fig/)
+   make plot-pecsn  # Generates only the 7 primary diagnostic figures (figures/)
+   # Or directly:
    python -m src.plot
+   python -m src.plot_pecsn
    ```
 
 6. **Clean Generated Artifacts:**
    ```bash
-   make clean      # Cleans generated datasets, results, and figures
-   make clean-all  # Cleans outputs and deletes .venv
+   make clean      # Removes generated datasets, results, and top-level figures
+   make clean-all  # Runs clean and removes .venv
    ```
 
 ---
