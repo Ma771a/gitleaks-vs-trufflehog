@@ -623,7 +623,7 @@ def plot_trade_off_frontier(
                 )
             else:
                 ax1.annotate(
-                    f"Throughput Saturation\n({knee_y:.0f} cps @ {knee_ram:.0f}MB RAM)",
+                    f"Continued Growth: {knee_y:.0f} cps\n(no saturation @ {knee_ram:.0f}MB RAM)",
                     xy=(knee_t, knee_y),
                     xytext=(knee_t + 30, knee_y - 55),
                     arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.5),
@@ -1139,7 +1139,7 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
     fig.text(
         0.5,
         0.03,
-        "Note: Precision and Recall reported with 95% Wilson score confidence intervals; F1 and F2 scores reported with repo-clustered bootstrap 95% CIs (B=2,000 resamples).\n"
+        "Note: Precision and Recall reported with 95% Wilson score confidence intervals; F1 and F2 scores reported with repo-clustered bootstrap 95% CIs (B=10,000 resamples).\n"
         "McNemar paired exact test evaluates discordance between matched findings across scanners (* p < 0.05, ** p < 0.01, *** p < 0.001).",
         ha="center",
         fontsize=8.5,
