@@ -116,8 +116,8 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 ### Environment Setup
 ```bash
 # Clone the repository
-git clone https://github.com/Ma771a/ICT.git
-cd ICT
+git clone https://github.com/Ma771a/gitleaks-vs-trufflehog.git
+cd gitleaks-vs-trufflehog
 
 # Create virtual environment and install dependencies via Makefile
 make setup
