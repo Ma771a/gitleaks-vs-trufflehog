@@ -1,6 +1,6 @@
 # Secret Scanning Benchmark Report: Gitleaks vs. TruffleHog
 
-**Project Repository:** [ICT (`github.com/Ma771a/ICT`)](https://github.com/Ma771a/ICT)  
+**Project Repository:** [ICT (`github.com/Ma771a/gitleaks-vs-trufflehog`)](https://github.com/Ma771a/gitleaks-vs-trufflehog)  
 **Evaluation Environment:** Windows 11 Enterprise (AMD64, 12 logical cores, 16 GB RAM) | Python 3.13.0 | Local-binary fallback (`bin/gitleaks.exe`, `bin/trufflehog.exe`)  
 **Target Scanners:** [Gitleaks](https://github.com/gitleaks/gitleaks) v8.30.1 (`zricethezav/gitleaks:v8.30.1`) | [TruffleHog](https://github.com/trufflesecurity/trufflehog) v3.97.9 (`trufflesecurity/trufflehog:3.97.9`)  
 **Authors:** Danilo Parisi ([@DaniloParisi03](https://github.com/DaniloParisi03)) & Mattia Correnti ([@Ma771a](https://github.com/Ma771a))  
