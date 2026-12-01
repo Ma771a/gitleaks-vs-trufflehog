@@ -44,6 +44,7 @@ help:
 	@echo "  make data            - Fetch real-world benchmarks and generate synthetic repos"
 	@echo "  make benchmark       - Run TruffleHog and Gitleaks benchmarks via Docker"
 	@echo "  make evaluate        - Compute TP, FP, FN, Precision, Recall, and Throughput"
+	@echo "  make disagreements   - Print per-secret disagreement and false-positive tables"
 	@echo "  make evaluate-pg     - Evaluate Gitleaks with custom PostgreSQL URI rule"
 	@echo "  make plot            - generate all performance, accuracy, and pecsn diagnostic figures"
 	@echo "  make plot-pecsn      - generate only the 7 pecsn diagnostic figures"

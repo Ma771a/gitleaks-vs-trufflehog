@@ -64,6 +64,8 @@ class GitleaksScanner(BaseScanner):
             raise FileNotFoundError(f"Gitleaks config not found: {self.config_path}")
 
         abs_repo = repo_path.resolve()
+        if not abs_repo.exists():
+            raise FileNotFoundError(f"Repository path not found: {abs_repo}")
         use_docker = is_docker_available()
         local_bin = self.get_local_binary() if not use_docker else None
         if not use_docker and not local_bin:
@@ -86,7 +88,10 @@ class GitleaksScanner(BaseScanner):
                 )
 
             report_file = report_dir / "report.json"
-            raw = report_file.read_text(encoding="utf-8") if report_file.exists() and report_file.stat().st_size > 0 else run.stdout
+            if report_file.exists():
+                raw = report_file.read_text(encoding="utf-8")
+            else:
+                raw = run.stdout
             return self.parse_findings(raw, abs_repo.name)
 
     def parse_findings(self, raw_output: str, repo_name: str) -> List[Dict[str, Any]]:

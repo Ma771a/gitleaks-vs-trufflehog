@@ -10,6 +10,7 @@ from tabulate import tabulate
 from config import (
     BENCHMARK_DATA_DIR,
     CLEAN_BASELINE_REPOS,
+    COMMIT_DEPTH_TIERS,
     CUSTOM_PG_CONFIG_FILE,
     CUSTOM_PG_RESULTS_FILE,
     ENCODINGS,
@@ -19,6 +20,7 @@ from config import (
     SECRET_PATTERNS,
     SHUFFLE_SEED,
     SYNTHETIC_DATA_DIR,
+    SYNTHETIC_SEEDS,
 )
 from src.evaluation.evaluator import load_ground_truth, match_detail
 from src.evaluation.metrics import compute_f_beta, compute_precision, compute_recall
@@ -263,10 +265,14 @@ def _load_trufflehog_outcomes() -> Dict[Tuple[str, int], bool]:
 
     df = pd.read_csv(PER_SECRET_FILE)
     synth = df[df["dataset"] == "synthetic"]
-    return {
-        (str(row["repo"]), int(row["gt_index"])): bool(row["trufflehog_detected"])
-        for _, row in synth.iterrows()
-    }
+    outcomes: Dict[Tuple[str, int], bool] = {}
+    for _, row in synth.iterrows():
+        val = row["trufflehog_detected"]
+        if pd.isna(val):
+            continue
+        parsed = val if isinstance(val, bool) else str(val).strip().lower() in {"true", "1", "yes"}
+        outcomes[(str(row["repo"]), int(row["gt_index"]))] = parsed
+    return outcomes
 
 
 def _baseline_gitleaks_count(repo_name: str) -> Optional[int]:
@@ -286,12 +292,21 @@ def run_evaluation(
     if not config_path.exists():
         raise FileNotFoundError(f"Custom Gitleaks config not found: {config_path}")
 
+    expected_synth = {
+        f"synthetic_repo_{depth}_commits_s{seed}"
+        for seed in SYNTHETIC_SEEDS
+        for depth in COMMIT_DEPTH_TIERS
+    }
     synth_repos = sorted(
         p for p in SYNTHETIC_DATA_DIR.iterdir()
-        if p.is_dir() and (p / ".git").exists()
+        if p.is_dir() and (p / ".git").exists() and p.name in expected_synth
     ) if SYNTHETIC_DATA_DIR.exists() else []
-    if not synth_repos:
-        raise RuntimeError(f"No synthetic repositories found in '{SYNTHETIC_DATA_DIR}'. Run 'make data-synthetic' first.")
+    missing_synth = sorted(expected_synth - {p.name for p in synth_repos})
+    if missing_synth:
+        raise RuntimeError(
+            f"Missing {len(missing_synth)} synthetic repositories in '{SYNTHETIC_DATA_DIR}' "
+            f"(e.g. {missing_synth[0]}). Run 'make data-synthetic' first."
+        )
 
     ground_truth_by_repo = load_ground_truth()
     scanner = GitleaksScanner(config_path=config_path, name="gitleaks")
@@ -341,6 +356,10 @@ def run_evaluation(
     return payload
 
 
+def _fmt_float(val: Optional[float], digits: int = 4) -> str:
+    return f"{val:.{digits}f}" if val is not None else "-"
+
+
 def _print_summary(payload: Dict[str, Any], output_path: Path) -> None:
     s = payload["synthetic"]
     print("\n" + "=" * 90)
@@ -349,9 +368,9 @@ def _print_summary(payload: Dict[str, Any], output_path: Path) -> None:
     print(
         f"Synthetic Corpus ({s['n_repos']} repos, N={s['n_ground_truth']}): "
         f"TP={s['tp']}, FP={s['fp']}, FN={s['fn']} | "
-        f"Precision={s['precision']:.4f} [{s['precision_ci95_low']:.4f}, {s['precision_ci95_high']:.4f}], "
-        f"Recall={s['recall']:.4f} [{s['recall_ci95_low']:.4f}, {s['recall_ci95_high']:.4f}], "
-        f"F1={s['f1']:.4f}, F2={s['f2']:.4f}"
+        f"Precision={_fmt_float(s['precision'])} [{_fmt_float(s['precision_ci95_low'])}, {_fmt_float(s['precision_ci95_high'])}], "
+        f"Recall={_fmt_float(s['recall'])} [{_fmt_float(s['recall_ci95_low'])}, {_fmt_float(s['recall_ci95_high'])}], "
+        f"F1={_fmt_float(s['f1'])}, F2={_fmt_float(s['f2'])}"
     )
     print(f"Total findings: {s['findings_count']} (custom rule hits: {s['postgres_rule_hits']})")
 
@@ -366,7 +385,7 @@ def _print_summary(payload: Dict[str, Any], output_path: Path) -> None:
                 vals["n_ground_truth"],
                 vals["tp"],
                 vals["fn"],
-                f"{vals['recall']:.4f} [{vals['recall_ci95_low']:.4f}, {vals['recall_ci95_high']:.4f}]",
+                f"{_fmt_float(vals['recall'])} [{_fmt_float(vals['recall_ci95_low'])}, {_fmt_float(vals['recall_ci95_high'])}]",
             ]
             for subset, vals in s[key].items()
         ]

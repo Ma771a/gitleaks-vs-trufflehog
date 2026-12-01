@@ -16,6 +16,7 @@ import git
 import psutil
 
 from config import (
+    BASE_DIR,
     CONTAINER_TARGET_MOUNT,
     DOCKER_CPU_LIMIT,
     PARSED_RESULTS_DIR,
@@ -23,6 +24,15 @@ from config import (
     SCANNER_TIMEOUT_SECONDS,
 )
 from src.evaluation.metrics import compute_throughput
+
+
+def _portable_path(path: Path) -> str:
+    """Stores paths relative to BASE_DIR as POSIX strings so committed results stay portable."""
+    resolved = path.resolve()
+    base = BASE_DIR.resolve()
+    if resolved.is_relative_to(base):
+        return resolved.relative_to(base).as_posix()
+    return str(path)
 
 _UNIT_MB = {
     "b": 1 / (1024 * 1024), "kib": 1 / 1024, "kb": 1 / 1000,
@@ -468,8 +478,8 @@ class BaseScanner(abc.ABC):
             "peak_memory_mb": perf.peak_memory_mb,
             "memory_monitored": monitor_memory,
             "findings_count": len(findings),
-            "raw_output_path": str(raw_file),
-            "parsed_output_path": str(parsed_file),
+            "raw_output_path": _portable_path(raw_file),
+            "parsed_output_path": _portable_path(parsed_file),
         }
 
 

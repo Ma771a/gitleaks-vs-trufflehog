@@ -1,9 +1,12 @@
 import json
+import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 from config import (
+    BASE_DIR,
     BENCHMARK_RUNS_FILE,
     CUSTOM_PG_CONFIG_FILE,
     GROUND_TRUTH_FILE,
@@ -11,7 +14,8 @@ from config import (
     RAW_RESULTS_DIR,
 )
 from src.evaluation.custom_pg_rule import score_real_repo, score_synthetic_corpus
-from src.evaluation.evaluator import match_detail
+from src.evaluation.evaluator import match_detail, resolve_parsed_output_path
+from src.scanners.base import is_docker_available
 from src.scanners.gitleaks import CONFIG_MOUNT, GitleaksScanner
 
 
@@ -165,6 +169,71 @@ class TestRepositoryArtifactsAndGitignore(unittest.TestCase):
             text=True,
         )
         self.assertEqual(res_ignored.returncode, 0)
+
+    def test_benchmark_runs_use_portable_relative_paths_and_resolve(self):
+        runs = json.loads(BENCHMARK_RUNS_FILE.read_text(encoding="utf-8"))["runs"]
+        self.assertEqual(len(runs), 414)
+        for r in runs:
+            for key in ("raw_output_path", "parsed_output_path"):
+                val = r[key]
+                self.assertFalse(Path(val).is_absolute(), msg=f"Absolute path leaked: {val}")
+                self.assertNotIn(":", val, msg=f"Drive prefix leaked: {val}")
+                self.assertNotIn("\\", val, msg=f"Backslash leaked: {val}")
+                self.assertTrue((BASE_DIR / val).exists(), msg=f"Missing artifact: {val}")
+
+        foreign_win_path = r"C:\Users\other_user\Desktop\ICT\results\parsed\gitleaks_flask-sample_findings.json"
+        resolved = resolve_parsed_output_path(foreign_win_path, "gitleaks", "flask-sample")
+        self.assertEqual(resolved.resolve(), (PARSED_RESULTS_DIR / "gitleaks_flask-sample_findings.json").resolve())
+        self.assertTrue(resolved.exists())
+
+    def test_report_and_readme_links_and_no_emojis(self):
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        for rel in ("README.md", "REPORT.md", "configs/gitleaks_postgres.toml", ".github/secret_scanning.yml"):
+            text = (BASE_DIR / rel).read_text(encoding="utf-8")
+            self.assertIsNone(emoji_re.search(text), msg=f"Unexpected emoji/symbol in {rel}")
+            if rel.endswith(".md"):
+                for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
+                    if target.startswith(("http://", "https://", "#")):
+                        continue
+                    self.assertTrue((BASE_DIR / target).exists(), msg=f"Broken link in {rel}: {target}")
+
+    def test_custom_pg_rule_live_edge_cases_when_scanner_available(self):
+        scanner = GitleaksScanner(config_path=CUSTOM_PG_CONFIG_FILE)
+        if not is_docker_available() and not scanner.get_local_binary():
+            self.skipTest("No Gitleaks binary or Docker available")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "pg_edge_repo"
+            repo.mkdir()
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@local"], cwd=repo, check=True, capture_output=True)
+
+            (repo / "clean.py").write_text(
+                "URL_NO_CREDS = 'postgres://localhost:5432/appdb'\n"
+                "WEB_QUERY = 'https://example.com/cb?next=a:b@c'\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "clean commit"], cwd=repo, check=True, capture_output=True)
+            self.assertEqual(scanner.scan_findings(repo), [])
+
+            (repo / "leaks.py").write_text(
+                'DB1 = "postgresql://svc:Pass123@db.internal:5432"\n'
+                'DB2 = connect("postgres://svc:Pass456@db.internal:5432")\n',
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "add pg leaks"], cwd=repo, check=True, capture_output=True)
+            findings = scanner.scan_findings(repo)
+            pg_vals = sorted(f["secret_value"] for f in findings if f["secret_type"] == "postgres-connection-uri")
+            self.assertEqual(
+                pg_vals,
+                [
+                    "postgres://svc:Pass456@db.internal:5432",
+                    "postgresql://svc:Pass123@db.internal:5432",
+                ],
+            )
 
 
 if __name__ == "__main__":

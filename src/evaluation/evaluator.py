@@ -2,7 +2,7 @@ import base64
 import json
 import re
 import urllib.parse
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
@@ -10,6 +10,7 @@ import pandas as pd
 from tabulate import tabulate
 
 from config import (
+    BASE_DIR,
     BENCHMARK_EXTRA_GT_FILE,
     BENCHMARK_RUNS_FILE,
     CLEAN_BASELINE_REPOS,
@@ -23,6 +24,7 @@ from config import (
     GROUND_TRUTH_FILE,
     METRICS_SUMMARY_FILE,
     PAIRED_TESTS_FILE,
+    PARSED_RESULTS_DIR,
     PERFORMANCE_ONLY_REPOS,
     PER_SECRET_FILE,
     POOLED_ACCURACY_FILE,
@@ -132,6 +134,25 @@ def is_commit_match(found_commit: str, gt_commit: str) -> bool:
     if not found_commit or not gt_commit:
         return True
     return found_commit.startswith(gt_commit) or gt_commit.startswith(found_commit)
+
+
+def resolve_parsed_output_path(raw_path_str: str, scanner_name: str, repo_name: str) -> Path:
+    """Resolves persisted parsed finding paths portably across hosts and OSes."""
+    norm = str(raw_path_str or "").replace("\\", "/").strip()
+    if norm:
+        if not PurePosixPath(norm).is_absolute() and ":" not in norm:
+            rel_candidate = BASE_DIR / norm
+            if rel_candidate.exists():
+                return rel_candidate
+        direct = Path(raw_path_str)
+        if direct.exists():
+            return direct
+        name = PurePosixPath(norm).name
+        if name:
+            by_name = PARSED_RESULTS_DIR / name
+            if by_name.exists():
+                return by_name
+    return PARSED_RESULTS_DIR / f"{scanner_name}_{repo_name}_findings.json"
 
 
 def load_ground_truth() -> Dict[str, List[Dict[str, Any]]]:
@@ -252,7 +273,11 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
         if not timed:
             continue
 
-        parsed_path = Path(timed[-1]["parsed_output_path"])
+        parsed_path = resolve_parsed_output_path(
+            timed[-1].get("parsed_output_path", ""),
+            scanner_name,
+            repo_name,
+        )
         findings: List[Dict[str, Any]] = []
         if parsed_path.exists():
             with open(parsed_path, "r", encoding="utf-8") as f:

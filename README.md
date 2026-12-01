@@ -55,7 +55,7 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 ├── REPORT.md                 # Empirical benchmark report and statistical analysis (Markdown)
 ├── documentation.pdf         # Project technical report (PDF)
 ├── .github/
-│   └── secret_scanning.yml   # Excludes synthetic manifests, scan outputs, and test fixtures from push protection
+│   └── secret_scanning.yml   # GitHub secret scanning path exclusions (user/public push protection may still require bypass)
 ├── configs/
 │   └── gitleaks_postgres.toml # Custom Gitleaks rule extending defaults with postgres-connection-uri
 ├── data/
