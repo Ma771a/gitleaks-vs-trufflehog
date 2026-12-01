@@ -28,16 +28,14 @@ htmlcov/
 data/synthetic/
 data/benchmarks/
 data/*.json
+!data/ground_truth.json
+!data/benchmark_ground_truth.json
 !data/.gitkeep
 
 # ------------------------------------------------------------------------------
 # 4. Benchmark Outputs & Generated Figures
 # ------------------------------------------------------------------------------
-results/*
-!results/.gitkeep
-
-figures/*
-!figures/.gitkeep
+# Tracked in Git so REPORT.md figures and CSV/JSON results are verifiable
 
 # ------------------------------------------------------------------------------
 # 5. Logs & Temporary Files

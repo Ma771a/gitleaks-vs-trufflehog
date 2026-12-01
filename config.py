@@ -29,6 +29,11 @@ FALSE_POSITIVES_FILE = RESULTS_DIR / "false_positives.csv"
 DISCORDANT_FILE = RESULTS_DIR / "discordant_secrets.csv"
 DISAGREEMENT_SUMMARY_FILE = RESULTS_DIR / "disagreement_summary.csv"
 FP_BREAKDOWN_FILE = RESULTS_DIR / "false_positive_breakdown.csv"
+CUSTOM_PG_RESULTS_FILE = RESULTS_DIR / "custom_pg_rule.json"
+
+# Custom Scanner Configs
+CONFIGS_DIR = BASE_DIR / "configs"
+CUSTOM_PG_CONFIG_FILE = CONFIGS_DIR / "gitleaks_postgres.toml"
 
 # Output Figures Path
 FIGURES_DIR = BASE_DIR / "figures"

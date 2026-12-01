@@ -1,0 +1,11 @@
+repo_group,repo,scanner,secret_type,fp_count
+clean_baseline,flask-sample,gitleaks,generic-api-key,6
+real_benchmark,owasp-wrongsecrets,gitleaks,generic-api-key,17
+real_benchmark,owasp-wrongsecrets,gitleaks,slack-webhook-url,8
+real_benchmark,owasp-wrongsecrets,trufflehog,Box,8
+real_benchmark,owasp-wrongsecrets,trufflehog,SlackWebhook,8
+real_benchmark,owasp-wrongsecrets,gitleaks,vault-service-token,3
+real_benchmark,owasp-wrongsecrets,trufflehog,JDBC,3
+real_benchmark,owasp-wrongsecrets,gitleaks,private-key,2
+real_benchmark,owasp-wrongsecrets,trufflehog,Postgres,1
+real_benchmark,owasp-wrongsecrets,trufflehog,PrivateKey,1

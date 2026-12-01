@@ -7,7 +7,7 @@
 
 This repository contains the experimental secret-scanning benchmark suite developed for the **ICT Risk Assessment** course (M.Sc. in Cybersecurity, University of Pisa). The suite implements an automated, reproducible benchmarking pipeline that evaluates and compares **Gitleaks (v8.30.1)** and **TruffleHog (3.97.9)** across synthetic and real-world Git repositories.
 
-Detailed empirical findings, statistical interpretations, and DevSecOps trade-offs are documented in [`REPORT.md`](REPORT.md).
+Detailed empirical findings, statistical interpretations, and DevSecOps trade-offs are documented in [`REPORT.md`](REPORT.md) and [`documentation.pdf`](documentation.pdf).
 
 ---
 
@@ -53,6 +53,11 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 ├── requirements.txt          # Python dependencies (GitPython, psutil, pandas, scipy, etc.)
 ├── README.md                 # Project overview and usage guide
 ├── REPORT.md                 # Empirical benchmark report and statistical analysis (Markdown)
+├── documentation.pdf         # Project technical report (PDF)
+├── .github/
+│   └── secret_scanning.yml   # Excludes synthetic manifests, scan outputs, and test fixtures from push protection
+├── configs/
+│   └── gitleaks_postgres.toml # Custom Gitleaks rule extending defaults with postgres-connection-uri
 ├── data/
 │   ├── ground_truth.json     # Synthetic ground-truth manifest (1,622 secrets)
 │   ├── benchmark_ground_truth.json # Real-world manifest (OWASP WrongSecrets 24 targets)
@@ -67,7 +72,10 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 │   ├── discordant_secrets.csv     # Secrets detected by only one scanner
 │   ├── disagreement_summary.csv   # Grouped discordance counts with exact McNemar p-values
 │   ├── false_positives.csv        # Detailed candidate false-positive findings
-│   └── false_positive_breakdown.csv # Aggregated false-positive counts by rule and repository
+│   ├── false_positive_breakdown.csv # Aggregated false-positive counts by rule and repository
+│   ├── custom_pg_rule.json        # Custom PostgreSQL rule verification metrics (synthetic + real)
+│   ├── raw/                       # Per-(scanner, repo) raw tool outputs (46 files across 23 repos)
+│   └── parsed/                    # Per-(scanner, repo) normalized JSON findings (46 files)
 ├── figures/                  # 7 primary diagnostic figures (300 DPI PNG & SVG)
 │   ├── warmup_convergence.{png,svg}
 │   ├── empirical_cdf.{png,svg}
@@ -84,23 +92,26 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 │       ├── paired_differences.{png,svg}
 │       ├── memory_footprint.{png,svg}
 │       └── cicd_overhead.{png,svg}
-└── src/
-    ├── dataset/
-    │   ├── fetch_benchmarks.py    # Clones pinned real-world repositories
-    │   ├── generate_synthetic.py  # Seeded synthetic repo & ground-truth generator
-    │   └── benchmark_manifest.py  # Curated WrongSecrets and Flask manifests
-    ├── scanners/
-    │   ├── base.py                # Abstract runner, Docker cgroup & psutil RSS monitors
-    │   ├── gitleaks.py            # Gitleaks wrapper & JSON report parser
-    │   └── trufflehog.py          # TruffleHog wrapper & NDJSON stream parser
-    ├── evaluation/
-    │   ├── metrics.py             # Precision, Recall, F-beta, Throughput
-    │   ├── stats.py               # Wilson CI, cluster bootstrap, HL, Wilcoxon, McNemar
-    │   ├── evaluator.py           # Ground-truth matcher, metric aggregation & hypothesis tests
-    │   └── disagreements.py       # CLI diagnostic summary for discordant pairs & FPs
-    ├── run_benchmark.py           # Randomized warm-up, timed & dedicated memory runner
-    ├── plot.py                    # Generates old_fig/ baseline charts and invokes plot_pecsn.py
-    └── plot_pecsn.py              # Generates the 7 primary diagnostic figures in figures/
+├── src/
+│   ├── dataset/
+│   │   ├── fetch_benchmarks.py    # Clones pinned real-world repositories
+│   │   ├── generate_synthetic.py  # Seeded synthetic repo & ground-truth generator
+│   │   └── benchmark_manifest.py  # Curated WrongSecrets and Flask manifests
+│   ├── scanners/
+│   │   ├── base.py                # Abstract runner, Docker cgroup & psutil RSS monitors
+│   │   ├── gitleaks.py            # Gitleaks wrapper & JSON report parser
+│   │   └── trufflehog.py          # TruffleHog wrapper & NDJSON stream parser
+│   ├── evaluation/
+│   │   ├── metrics.py             # Precision, Recall, F-beta, Throughput
+│   │   ├── stats.py               # Wilson CI, cluster bootstrap, HL, Wilcoxon, McNemar
+│   │   ├── evaluator.py           # Ground-truth matcher, metric aggregation & hypothesis tests
+│   │   ├── disagreements.py       # CLI diagnostic summary for discordant pairs & FPs
+│   │   └── custom_pg_rule.py      # Verifies configs/gitleaks_postgres.toml with match_detail()
+│   ├── run_benchmark.py           # Randomized warm-up, timed & dedicated memory runner
+│   ├── plot.py                    # Generates old_fig/ baseline charts and invokes plot_pecsn.py
+│   └── plot_pecsn.py              # Generates the 7 primary diagnostic figures in figures/
+└── tests/
+    └── test_custom_pg_and_eval.py # Unit & artifact consistency tests (unittest)
 ```
 
 ---
@@ -165,16 +176,23 @@ You can run each stage independently (use the Python module invocations directly
    python -m src.run_benchmark
    ```
 
-4. **Evaluate Metrics & Inspect Disagreements:**
+4. **Evaluate Metrics, Inspect Disagreements & Verify Custom PostgreSQL Rule:**
    ```bash
    make evaluate
    make disagreements
+   make evaluate-pg
    # Or directly:
    python -m src.evaluation.evaluator
    python -m src.evaluation.disagreements
+   python -m src.evaluation.custom_pg_rule
    ```
 
-5. **Generate Publication Figures:**
+5. **Run Unit & Artifact Consistency Tests:**
+   ```bash
+   python -m unittest discover -s tests -v
+   ```
+
+6. **Generate Publication Figures:**
    ```bash
    make plot        # Generates all 7 primary figures (figures/) + 7 legacy figures (figures/old_fig/)
    make plot-pecsn  # Generates only the 7 primary diagnostic figures (figures/)
@@ -183,7 +201,7 @@ You can run each stage independently (use the Python module invocations directly
    python -m src.plot_pecsn
    ```
 
-6. **Clean Generated Artifacts:**
+7. **Clean Generated Artifacts:**
    ```bash
    make clean      # Removes generated datasets, results, and top-level figures
    make clean-all  # Runs clean and removes .venv

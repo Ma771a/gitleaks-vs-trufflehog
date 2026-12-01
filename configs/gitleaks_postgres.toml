@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "postgres-connection-uri"
+description = "PostgreSQL connection URI with embedded credentials"
+regex = '''postgres(?:ql)?://[^\s:/?#]+:[^\s@/?#]+@[^\s/?#]+'''
+tags = ["database", "postgresql", "uri"]

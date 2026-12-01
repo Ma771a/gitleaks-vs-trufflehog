@@ -1,0 +1,56 @@
+[
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-sample",
+    "file_path": "docs/tutorial/deploy.rst",
+    "commit_hash": "735a4701d6d5e848241e7d7535db898efb62d400",
+    "secret_type": "generic-api-key",
+    "secret_value": "192b9bdd22ab9ed4d12e236c78afcb9a393ec15f71bbf5dc987d54727823bcbf",
+    "line_number": 73
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-sample",
+    "file_path": "docs/config.rst",
+    "commit_hash": "735a4701d6d5e848241e7d7535db898efb62d400",
+    "secret_type": "generic-api-key",
+    "secret_value": "192b9bdd22ab9ed4d12e236c78afcb9a393ec15f71bbf5dc987d54727823bcbf",
+    "line_number": 41
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-sample",
+    "file_path": "docs/config.rst",
+    "commit_hash": "735a4701d6d5e848241e7d7535db898efb62d400",
+    "secret_type": "generic-api-key",
+    "secret_value": "192b9bdd22ab9ed4d12e236c78afcb9a393ec15f71bbf5dc987d54727823bcbf",
+    "line_number": 395
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-sample",
+    "file_path": "docs/config.rst",
+    "commit_hash": "735a4701d6d5e848241e7d7535db898efb62d400",
+    "secret_type": "generic-api-key",
+    "secret_value": "5f352379324c22463451387a0aec5d2f",
+    "line_number": 442
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-sample",
+    "file_path": "docs/config.rst",
+    "commit_hash": "735a4701d6d5e848241e7d7535db898efb62d400",
+    "secret_type": "generic-api-key",
+    "secret_value": "5f352379324c22463451387a0aec5d2f",
+    "line_number": 460
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-sample",
+    "file_path": "docs/config.rst",
+    "commit_hash": "735a4701d6d5e848241e7d7535db898efb62d400",
+    "secret_type": "generic-api-key",
+    "secret_value": "5f352379324c22463451387a0aec5d2f",
+    "line_number": 469
+  }
+]
