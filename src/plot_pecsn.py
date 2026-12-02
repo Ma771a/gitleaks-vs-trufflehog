@@ -957,9 +957,11 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
 
     mcnemar_data = paired_tests.get("mcnemar_tests", {})
 
-    fig = plt.figure(figsize=(15.5, 6.5))
+    fig = plt.figure(figsize=(16.5, 6.5))
     ax = fig.add_subplot(111)
     ax.axis("off")
+
+    from src.evaluation.stats import wilson_ci
 
     headers = [
         "Benchmark Target",
@@ -985,6 +987,24 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
             return "—"
         return f"{float(val):.3f}\n[{float(lo):.3f}, {float(hi):.3f}]"
 
+    def fmt_wilson_prec(row: pd.Series) -> str:
+        tp, fp = row.get("tp"), row.get("fp")
+        if not pd.isna(tp) and not pd.isna(fp) and (int(tp) + int(fp)) > 0:
+            tp_i, fp_i = int(tp), int(fp)
+            val = tp_i / (tp_i + fp_i)
+            lo, hi = wilson_ci(tp_i, tp_i + fp_i)
+            return fmt_stat(val, lo, hi)
+        return fmt_stat(row.get("precision"), row.get("precision_ci95_low"), row.get("precision_ci95_high"))
+
+    def fmt_wilson_rec(row: pd.Series) -> str:
+        tp, fn = row.get("tp"), row.get("fn")
+        if not pd.isna(tp) and not pd.isna(fn) and (int(tp) + int(fn)) > 0:
+            tp_i, fn_i = int(tp), int(fn)
+            val = tp_i / (tp_i + fn_i)
+            lo, hi = wilson_ci(tp_i, tp_i + fn_i)
+            return fmt_stat(val, lo, hi)
+        return fmt_stat(row.get("recall"), row.get("recall_ci95_low"), row.get("recall_ci95_high"))
+
     table_rows = []
 
     # 1. Synthetic Global
@@ -1006,8 +1026,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
             fmt_int(row.get("tp")),
             fmt_int(row.get("fp")),
             fmt_int(row.get("fn")),
-            fmt_stat(row.get("precision"), row.get("precision_ci95_low"), row.get("precision_ci95_high")),
-            fmt_stat(row.get("recall"), row.get("recall_ci95_low"), row.get("recall_ci95_high")),
+            fmt_wilson_prec(row),
+            fmt_wilson_rec(row),
             fmt_stat(row.get("f1"), row.get("f1_ci95_low"), row.get("f1_ci95_high")),
             fmt_stat(row.get("f2"), row.get("f2_ci95_low"), row.get("f2_ci95_high")),
             mcnemar_label,
@@ -1032,8 +1052,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
             fmt_int(row.get("tp")),
             fmt_int(row.get("fp")),
             fmt_int(row.get("fn")),
-            fmt_stat(row.get("precision"), row.get("precision_ci95_low"), row.get("precision_ci95_high")),
-            fmt_stat(row.get("recall"), row.get("recall_ci95_low"), row.get("recall_ci95_high")),
+            fmt_wilson_prec(row),
+            fmt_wilson_rec(row),
             fmt_stat(row.get("f1"), row.get("f1_ci95_low"), row.get("f1_ci95_high")),
             fmt_stat(row.get("f2"), row.get("f2_ci95_low"), row.get("f2_ci95_high")),
             mcnemar_label,
@@ -1058,8 +1078,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
             fmt_int(row.get("tp")),
             fmt_int(row.get("fp")),
             fmt_int(row.get("fn")),
-            fmt_stat(row.get("precision"), row.get("precision_ci95_low"), row.get("precision_ci95_high")),
-            fmt_stat(row.get("recall"), row.get("recall_ci95_low"), row.get("recall_ci95_high")),
+            fmt_wilson_prec(row),
+            fmt_wilson_rec(row),
             fmt_stat(row.get("f1"), row.get("f1_ci95_low"), row.get("f1_ci95_high")),
             fmt_stat(row.get("f2"), row.get("f2_ci95_low"), row.get("f2_ci95_high")),
             mcnemar_label,
@@ -1084,8 +1104,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
                     fmt_int(row.get("tp")),
                     fmt_int(row.get("fp")),
                     fmt_int(row.get("fn")),
-                    fmt_stat(row.get("precision"), row.get("precision_ci95_low"), row.get("precision_ci95_high")),
-                    fmt_stat(row.get("recall"), row.get("recall_ci95_low"), row.get("recall_ci95_high")),
+                    fmt_wilson_prec(row),
+                    fmt_wilson_rec(row),
                     fmt_stat(row.get("f1"), row.get("f1_ci95_low"), row.get("f1_ci95_high")),
                     fmt_stat(row.get("f2"), row.get("f2_ci95_low"), row.get("f2_ci95_high")),
                     mcnemar_label,
@@ -1093,14 +1113,17 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
 
     final_table_data = [headers] + table_rows
 
+    col_widths = [0.175, 0.075, 0.055, 0.050, 0.045, 0.045, 0.110, 0.110, 0.110, 0.110, 0.115]
+
     table = ax.table(
         cellText=final_table_data,
+        colWidths=col_widths,
         loc="center",
         cellLoc="center",
     )
 
     table.auto_set_font_size(False)
-    table.set_fontsize(9.0)
+    table.set_fontsize(8.8)
     table.scale(1.0, 2.05)
 
     # Style header and alternating zebra stripes
@@ -1111,7 +1134,7 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
         if row_idx == 0:
             # Header Row (PECSN Navy Header)
             cell.set_facecolor(NAVY_HEADER)
-            cell.set_text_props(weight="bold", color="white", fontsize=9.5)
+            cell.set_text_props(weight="bold", color="white", fontsize=9.0)
         else:
             # Body Rows
             data_row = row_idx - 1

@@ -35,7 +35,7 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
    - **Containerized primary runner:** Official pinned Docker images (`zricethezav/gitleaks:v8.30.1` and `trufflesecurity/trufflehog:3.97.9`) with CPU allocation limited via `DOCKER_CPU_LIMIT = 2` (`--cpus=2`), Linux cgroup memory monitoring (`memory.peak` / `memory.current`), and `docker stats` fallback.
    - **Local-binary fallback:** Host executables (`bin/gitleaks.exe` and `bin/trufflehog.exe` or system `PATH`) with `psutil` 10 ms RSS monitoring across parent and child processes when Docker is unavailable. *(Note: the recorded results in `results/` were collected on Windows 11 in local-binary mode without OS CPU pinning.)*
    - **Clean separation of timing and memory:** `1` discarded warm-up run (Run 0) + `5` shuffled measured runs (Runs 1–5) executed unmonitored, followed by `3` dedicated post-timing memory-monitored runs (`MEMORY_RUNS = 3`, tagged `phase = "memory"`).
-   - **Startup baseline subtraction** (`BASELINE_RUNS = 5` empty `--version` invocations) and offline execution flags (`--no-verification`, `--no-update` for TruffleHog; `--no-banner`, `--redact=0` for Gitleaks).
+   - **Startup baseline subtraction** (`BASELINE_RUNS = 5` measured empty version invocations—`gitleaks version` and `trufflehog --version`—out of `6` total runs with the first warm-up discarded) and offline execution flags (`--no-verification`, `--no-update` for TruffleHog; `--no-banner`, `--redact=0` for Gitleaks).
 
 4. **Statistical Evaluation & Diagnostics:**
    - **Wilson score 95% confidence intervals** for Precision and Recall.
@@ -51,6 +51,7 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 ├── config.py                 # Central configuration (tiers, seeds, CPU limits, Docker images)
 ├── Makefile                  # Cross-platform automation (Windows NT, Linux, macOS)
 ├── requirements.txt          # Python dependencies (GitPython, psutil, pandas, scipy, etc.)
+├── LICENSE                   # MIT License
 ├── README.md                 # Project overview and usage guide
 ├── REPORT.md                 # Empirical benchmark report and statistical analysis (Markdown)
 ├── documentation.pdf         # Project technical report (PDF)
@@ -203,7 +204,7 @@ You can run each stage independently (use the Python module invocations directly
 
 7. **Clean Generated Artifacts:**
    ```bash
-   make clean      # Removes generated datasets, results, and top-level figures
+   make clean      # Removes generated datasets, data/*.json manifests, results, and top-level figures (restore tracked manifests via `git checkout -- data/*.json`)
    make clean-all  # Runs clean and removes .venv
    ```
 
