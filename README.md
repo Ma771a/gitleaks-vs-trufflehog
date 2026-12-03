@@ -7,7 +7,7 @@
 
 This repository contains the experimental secret-scanning benchmark suite developed for the **ICT Risk Assessment** course (M.Sc. in Cybersecurity, University of Pisa). The suite implements an automated, reproducible benchmarking pipeline that evaluates and compares **Gitleaks (v8.30.1)** and **TruffleHog (3.97.9)** across synthetic and real-world Git repositories.
 
-Detailed empirical findings, statistical interpretations, and DevSecOps trade-offs are documented in [`REPORT.md`](REPORT.md) and [`documentation.pdf`](documentation.pdf).
+Detailed empirical findings, statistical interpretations, and DevSecOps trade-offs are documented in [`REPORT.md`](REPORT.md), [`documentation.pdf`](documentation.pdf), and [`presentation.pdf`](presentation.pdf).
 
 ---
 
@@ -55,6 +55,7 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 ├── README.md                 # Project overview and usage guide
 ├── REPORT.md                 # Empirical benchmark report and statistical analysis (Markdown)
 ├── documentation.pdf         # Project technical report (PDF)
+├── presentation.pdf          # Project presentation slides (PDF)
 ├── .github/
 │   └── secret_scanning.yml   # GitHub secret scanning path exclusions (user/public push protection may still require bypass)
 ├── configs/
