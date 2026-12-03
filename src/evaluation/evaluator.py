@@ -238,6 +238,16 @@ def _safe_round(val: float, digits: int = 4) -> float:
     return round(val, digits) if not np.isnan(val) else NAN
 
 
+def _round_p(p: float) -> float:
+    """Rounds a p-value to 6 decimals, but keeps 3 significant figures below 1e-6
+    so that very small p-values are not stored (and later printed) as 0.0."""
+    if np.isnan(p):
+        return NAN
+    if p == 0.0 or p >= 1e-6:
+        return round(p, 6)
+    return float(f"{p:.3g}")
+
+
 # ------------------------------------------------------------------------------
 # Evaluation & Summary Generation
 # ------------------------------------------------------------------------------
@@ -613,7 +623,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
                 "only_gitleaks": b,
                 "only_trufflehog": c,
                 "neither": neither,
-                "mcnemar_p": round(mcnemar_exact(b, c), 6),
+                "mcnemar_p": _round_p(mcnemar_exact(b, c)),
             })
     pd.DataFrame(disagree_rows).to_csv(DISAGREEMENT_SUMMARY_FILE, index=False)
 
@@ -649,7 +659,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             r_bi = rank_biserial_r(diffs)
             return {
                 "n_pairs": int(np.sum(~np.isnan(diffs))),
-                "wilcoxon_p": round(p_val, 6),
+                "wilcoxon_p": _round_p(p_val),
                 "hodges_lehmann": _safe_round(hl),
                 "hl_ci95_low": _safe_round(hl_lo),
                 "hl_ci95_high": _safe_round(hl_hi),
@@ -694,7 +704,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             labels_order.append(label)
 
         for label, p_adj in zip(labels_order, holm_bonferroni(raw_p_values)):
-            overall_results[label]["wilcoxon_p_adjusted"] = round(p_adj, 6)
+            overall_results[label]["wilcoxon_p_adjusted"] = _round_p(p_adj)
 
         paired_data["synthetic_paired_metrics_overall"] = overall_results
 
@@ -725,7 +735,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             tier_keys = [str(t) for t in present_tiers if str(t) in paired_data["synthetic_paired_metrics_by_tier"]]
             p_list = [paired_data["synthetic_paired_metrics_by_tier"][tk][label]["wilcoxon_p"] for tk in tier_keys]
             for tk, p_adj in zip(tier_keys, holm_bonferroni(p_list)):
-                paired_data["synthetic_paired_metrics_by_tier"][tk][label]["wilcoxon_p_adjusted"] = round(p_adj, 6)
+                paired_data["synthetic_paired_metrics_by_tier"][tk][label]["wilcoxon_p_adjusted"] = _round_p(p_adj)
 
         # McNemar Tests (synthetic + separate real_benchmark)
         g_out = synth_detection.get("gitleaks", {})
@@ -743,7 +753,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
                 "only_gitleaks": b,
                 "only_trufflehog": c,
                 "neither": neither,
-                "p_value": round(mcnemar_exact(b, c), 6),
+                "p_value": _round_p(mcnemar_exact(b, c)),
             }
 
         paired_data["mcnemar_tests"]["overall"] = compute_mcnemar(common_keys, g_out, t_out)

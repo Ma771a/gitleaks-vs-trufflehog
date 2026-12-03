@@ -152,30 +152,30 @@
       },
       "recall": {
         "n_pairs": 5,
-        "wilcoxon_p": 1.0,
+        "wilcoxon_p": 0.125,
         "hodges_lehmann": 0.1409,
         "hl_ci95_low": 0.05,
         "hl_ci95_high": 0.2576,
         "rank_biserial_r": 1.0,
-        "wilcoxon_p_adjusted": 1.0
+        "wilcoxon_p_adjusted": 0.25
       },
       "f1": {
         "n_pairs": 5,
-        "wilcoxon_p": 1.0,
+        "wilcoxon_p": 0.125,
         "hodges_lehmann": 0.0815,
         "hl_ci95_low": 0.0263,
         "hl_ci95_high": 0.1552,
         "rank_biserial_r": 1.0,
-        "wilcoxon_p_adjusted": 1.0
+        "wilcoxon_p_adjusted": 0.25
       },
       "f2": {
         "n_pairs": 5,
-        "wilcoxon_p": 1.0,
+        "wilcoxon_p": 0.125,
         "hodges_lehmann": 0.1191,
         "hl_ci95_low": 0.0408,
         "hl_ci95_high": 0.2212,
         "rank_biserial_r": 1.0,
-        "wilcoxon_p_adjusted": 1.0
+        "wilcoxon_p_adjusted": 0.25
       }
     },
     "200": {
@@ -381,7 +381,7 @@
       "only_gitleaks": 73,
       "only_trufflehog": 278,
       "neither": 48,
-      "p_value": 0.0
+      "p_value": 2.66e-29
     },
     "by_history_state": {
       "head_present": {
@@ -390,7 +390,7 @@
         "only_gitleaks": 51,
         "only_trufflehog": 191,
         "neither": 33,
-        "p_value": 0.0
+        "p_value": 3.18e-20
       },
       "history_only": {
         "n_secrets": 462,
@@ -398,7 +398,7 @@
         "only_gitleaks": 22,
         "only_trufflehog": 87,
         "neither": 15,
-        "p_value": 0.0
+        "p_value": 2.49e-10
       }
     },
     "by_secret_type": {
@@ -424,7 +424,7 @@
         "only_gitleaks": 28,
         "only_trufflehog": 0,
         "neither": 0,
-        "p_value": 0.0
+        "p_value": 7.45e-09
       },
       "database_url": {
         "n_secrets": 324,
@@ -432,7 +432,7 @@
         "only_gitleaks": 0,
         "only_trufflehog": 276,
         "neither": 48,
-        "p_value": 0.0
+        "p_value": 1.65e-83
       },
       "generic_private_key": {
         "n_secrets": 309,
@@ -450,7 +450,7 @@
         "only_gitleaks": 0,
         "only_trufflehog": 247,
         "neither": 0,
-        "p_value": 0.0
+        "p_value": 8.84e-75
       },
       "base64": {
         "n_secrets": 105,
@@ -458,7 +458,7 @@
         "only_gitleaks": 0,
         "only_trufflehog": 31,
         "neither": 0,
-        "p_value": 0.0
+        "p_value": 9.31e-10
       },
       "hex": {
         "n_secrets": 93,
@@ -466,7 +466,7 @@
         "only_gitleaks": 73,
         "only_trufflehog": 0,
         "neither": 20,
-        "p_value": 0.0
+        "p_value": 2.12e-22
       },
       "urlencoded": {
         "n_secrets": 28,

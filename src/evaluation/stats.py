@@ -160,11 +160,20 @@ def rank_biserial_r(diffs: Sequence[float]) -> float:
 
 
 def wilcoxon_paired(diffs: Sequence[float]) -> float:
-    """Two-sided Wilcoxon signed-rank test on paired differences."""
+    """
+    Two-sided Wilcoxon signed-rank test on paired differences.
+
+    Zero differences are dropped (Wilcoxon's convention). With no non-zero
+    difference there is no evidence of a shift and 1.0 is returned. Otherwise the
+    actual p-value is returned even for very small samples: with n non-zero pairs
+    the smallest attainable exact two-sided p is 2 / 2**n (0.0625 for n = 5,
+    0.125 for n = 4), so small-sample p-values are large by construction rather
+    than replaced by a sentinel.
+    """
     arr = np.asarray(diffs, dtype=float)
     arr = arr[~np.isnan(arr)]
     non_zero = arr[arr != 0]
-    if non_zero.size < 5:  # too few discordant pairs for significance (min exact p at n=5 is 0.0625)
+    if non_zero.size == 0:
         return 1.0
     try:
         res = stats.wilcoxon(non_zero, alternative="two-sided")

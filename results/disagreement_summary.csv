@@ -14,8 +14,8 @@ synthetic,database_url,base64,head_present,18,0,0,18,0,8e-06
 synthetic,database_url,base64,history_only,11,0,0,11,0,0.000977
 synthetic,database_url,hex,head_present,14,0,0,0,14,1.0
 synthetic,database_url,hex,history_only,6,0,0,0,6,1.0
-synthetic,database_url,plain,head_present,172,0,0,172,0,0.0
-synthetic,database_url,plain,history_only,75,0,0,75,0,0.0
+synthetic,database_url,plain,head_present,172,0,0,172,0,3.34e-52
+synthetic,database_url,plain,history_only,75,0,0,75,0,5.29e-23
 synthetic,database_url,urlencoded,head_present,19,0,0,0,19,1.0
 synthetic,database_url,urlencoded,history_only,9,0,0,0,9,1.0
 synthetic,generic_private_key,plain,head_present,223,223,0,0,0,1.0
@@ -28,7 +28,7 @@ synthetic,github_pat,plain,head_present,201,201,0,0,0,1.0
 synthetic,github_pat,plain,history_only,60,60,0,0,0,1.0
 synthetic,slack_token,base64,head_present,21,21,0,0,0,1.0
 synthetic,slack_token,base64,history_only,7,7,0,0,0,1.0
-synthetic,slack_token,hex,head_present,21,0,21,0,0,1e-06
+synthetic,slack_token,hex,head_present,21,0,21,0,0,9.54e-07
 synthetic,slack_token,hex,history_only,7,0,7,0,0,0.015625
 synthetic,slack_token,plain,head_present,195,195,0,0,0,1.0
 synthetic,slack_token,plain,history_only,74,74,0,0,0,1.0

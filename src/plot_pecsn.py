@@ -10,6 +10,7 @@ methodology:
 5. cicd_budget_contour.png: Parametric CI/CD Budget Iso-Overhead Contour
 6. accuracy_table.png: Publication Summary & Significance Table (Table_Export style)
 7. execution_time_distribution.png: Log Boxplot with Max Tail Diamond Marker + CoV Strip
+8. risk_exposure_heatmap.png: Residual Synthetic Secrets Missed by Both Default Scanners
 
 All output figures are saved to `figures/` alongside existing legacy figures.
 """
@@ -1385,10 +1386,77 @@ def plot_execution_time_distribution(runs_data: Dict[str, Any], output_dir: Opti
 
 
 # ==============================================================================
+# 8. Residual Exposure Heatmap (secrets missed by both default scanners)
+# ==============================================================================
+def plot_risk_exposure_heatmap(df_disagreement: pd.DataFrame, output_dir: Optional[Path] = None) -> None:
+    """
+    Heatmap of synthetic secrets missed by BOTH default scanners ('neither' outcome
+    in results/disagreement_summary.csv), with one row per (secret class, encoding)
+    that has at least one dual miss and one column per Git lifecycle state.
+    """
+    print("  -> Generating Residual Exposure Heatmap...")
+    required = {"dataset", "secret_type", "encoding", "history_state", "neither"}
+    if df_disagreement.empty or not required.issubset(df_disagreement.columns):
+        print("    [!] Skipping risk_exposure_heatmap: disagreement summary unavailable.")
+        return
+
+    synth = df_disagreement[df_disagreement["dataset"] == "synthetic"]
+    missed = synth[synth["neither"] > 0]
+    if missed.empty:
+        print("    [!] Skipping risk_exposure_heatmap: no secret is missed by both scanners.")
+        return
+
+    states = ["head_present", "history_only"]
+    state_labels = {"head_present": "Present at HEAD", "history_only": "History-only"}
+    encoding_names = {"plain": "Plain", "base64": "Base64-encoded", "hex": "Hex-encoded", "urlencoded": "URL-encoded"}
+
+    grid = (
+        missed.pivot_table(index=["secret_type", "encoding"], columns="history_state", values="neither", aggfunc="sum", fill_value=0)
+        .reindex(columns=states, fill_value=0)
+    )
+    secret_types = sorted({st for st, _ in grid.index})
+    single_type = len(secret_types) == 1
+    row_labels = [
+        encoding_names.get(enc, enc) if single_type else f"{SECRET_TYPE_LABELS.get(st, st)}\n{encoding_names.get(enc, enc)}"
+        for st, enc in grid.index
+    ]
+    total = int(grid.to_numpy().sum())
+    subject = f"{SECRET_TYPE_LABELS.get(secret_types[0], secret_types[0])} secrets" if single_type else "secrets"
+
+    fig, ax = plt.subplots(figsize=(7.5, 1.0 + 1.6 * len(grid)))
+    sns.heatmap(
+        grid,
+        ax=ax,
+        cmap="GnBu",
+        vmin=0,
+        vmax=max(20, int(grid.to_numpy().max())),
+        annot=True,
+        fmt="d",
+        annot_kws={"fontsize": 18, "weight": "bold", "color": NAVY_HEADER},
+        linewidths=2.0,
+        linecolor="white",
+        cbar_kws={"label": "Secrets missed by both (count)"},
+    )
+    ax.set_xticklabels([state_labels[s] for s in states], rotation=0)
+    ax.set_yticklabels(row_labels, rotation=0)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.tick_params(axis="both", length=0)
+    ax.set_title(
+        f"Residual {subject} missed by both scanners\nDefault scanner rules · {total} residual misses",
+        weight="bold",
+        color=NAVY_HEADER,
+        pad=12,
+    )
+    plt.tight_layout()
+    _save("risk_exposure_heatmap", output_dir)
+
+
+# ==============================================================================
 # Pipeline Entry Point
 # ==============================================================================
 def plot_all_pecsn(output_dir: Optional[Path] = None) -> None:
-    """Master generator invoking all 7 PECSN-inspired benchmark figures."""
+    """Master generator invoking all 8 primary benchmark figures (7 PECSN-inspired + residual exposure heatmap)."""
     if not METRICS_SUMMARY_FILE.exists() or not POOLED_ACCURACY_FILE.exists():
         print("[!] Error: Metrics files not found. Run evaluation first.")
         sys.exit(1)
@@ -1414,7 +1482,7 @@ def plot_all_pecsn(output_dir: Optional[Path] = None) -> None:
         df_disagreement = pd.read_csv(DISAGREEMENT_SUMMARY_FILE)
 
     apply_pecsn_style()
-    print(f"Generating 7 PECSN-inspired benchmark figures in '{out_dir}' (PNG + SVG)...")
+    print(f"Generating 8 primary benchmark figures in '{out_dir}' (PNG + SVG)...")
 
     plot_warmup_convergence(runs_data, output_dir=out_dir)
     plot_empirical_cdf(runs_data, df_summary, output_dir=out_dir)
@@ -1423,8 +1491,9 @@ def plot_all_pecsn(output_dir: Optional[Path] = None) -> None:
     plot_cicd_budget_contour(df_summary, output_dir=out_dir)
     plot_accuracy_table(df_pooled, paired_tests, output_dir=out_dir)
     plot_execution_time_distribution(runs_data, output_dir=out_dir)
+    plot_risk_exposure_heatmap(df_disagreement, output_dir=out_dir)
 
-    print(f"[OK] All 7 PECSN-inspired figures generated successfully in '{out_dir}'.\n")
+    print(f"[OK] All 8 primary figures generated successfully in '{out_dir}'.\n")
 
 
 if __name__ == "__main__":

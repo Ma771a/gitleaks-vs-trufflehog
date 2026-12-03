@@ -14,7 +14,8 @@ from config import (
     RAW_RESULTS_DIR,
 )
 from src.evaluation.custom_pg_rule import score_real_repo, score_synthetic_corpus
-from src.evaluation.evaluator import match_detail, resolve_parsed_output_path
+from src.evaluation.evaluator import _round_p, match_detail, resolve_parsed_output_path
+from src.evaluation.stats import wilcoxon_paired
 from src.scanners.base import is_docker_available
 from src.scanners.gitleaks import CONFIG_MOUNT, GitleaksScanner
 
@@ -234,6 +235,19 @@ class TestRepositoryArtifactsAndGitignore(unittest.TestCase):
                     "postgresql://svc:Pass123@db.internal:5432",
                 ],
             )
+
+
+class TestSmallSamplePValues(unittest.TestCase):
+    def test_wilcoxon_returns_exact_p_for_fewer_than_five_pairs(self):
+        # Tier-50 recall shape: one tied seed leaves 4 positive differences -> exact p = 2 / 2**4.
+        self.assertAlmostEqual(wilcoxon_paired([0.125, 0.1818, 0.1, 0.3333, 0.0]), 0.125)
+        self.assertAlmostEqual(wilcoxon_paired([0.1, 0.2, 0.3, 0.4, 0.5]), 0.0625)
+        self.assertEqual(wilcoxon_paired([0.0, 0.0, 0.0]), 1.0)
+
+    def test_tiny_p_values_are_not_rounded_to_zero(self):
+        self.assertGreater(_round_p(2.0 ** -171), 0.0)
+        self.assertEqual(_round_p(0.000145), 0.000145)
+        self.assertEqual(_round_p(1.0), 1.0)
 
 
 if __name__ == "__main__":
