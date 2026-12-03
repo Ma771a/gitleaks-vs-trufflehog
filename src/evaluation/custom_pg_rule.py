@@ -22,13 +22,14 @@ from config import (
     SYNTHETIC_DATA_DIR,
     SYNTHETIC_SEEDS,
 )
-from src.evaluation.evaluator import load_ground_truth, match_detail
+from src.evaluation.evaluator import is_history_only, load_ground_truth, match_detail
 from src.evaluation.metrics import compute_f_beta, compute_precision, compute_recall
 from src.evaluation.stats import (
     bootstrap_f_beta_ci,
     bootstrap_f_beta_ci_repos,
     wilson_ci,
 )
+from src.scanners.base import _portable_path
 from src.scanners.gitleaks import GitleaksScanner
 
 PG_RULE_ID = "postgres-connection-uri"
@@ -41,9 +42,7 @@ def _round_or_none(val: float, digits: int = 4) -> Optional[float]:
 
 
 def _history_state(gt: Dict[str, Any]) -> str:
-    if gt.get("is_deleted", False) or not gt.get("present_at_head", True):
-        return "history_only"
-    return "head_present"
+    return "history_only" if is_history_only(gt) else "head_present"
 
 
 def score_synthetic_corpus(
@@ -339,9 +338,7 @@ def run_evaluation(
     payload = {
         "meta": {
             "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "config_path": config_path.relative_to(config_path.parent.parent).as_posix()
-            if config_path.is_relative_to(config_path.parent.parent)
-            else str(config_path),
+            "config_path": _portable_path(config_path),
             "rule_id": PG_RULE_ID,
             "scanner": scanner.image_info(),
         },

@@ -56,7 +56,7 @@ for directory in [
 # ==============================================================================
 DOCKER_IMAGES = {
     "gitleaks": os.environ.get("GITLEAKS_IMAGE", "zricethezav/gitleaks:v8.30.1"),
-"trufflehog": os.environ.get("TRUFFLEHOG_IMAGE", "trufflesecurity/trufflehog:3.97.9"),
+    "trufflehog": os.environ.get("TRUFFLEHOG_IMAGE", "trufflesecurity/trufflehog:3.97.9"),
 }
 
 # Subprocess timeout in seconds per repository run (prevents hanging)

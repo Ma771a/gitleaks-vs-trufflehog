@@ -1,5 +1,4 @@
 import json
-import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -9,6 +8,9 @@ from tqdm import tqdm
 
 from config import BENCHMARK_DATA_DIR, DATA_DIR
 from src.dataset.benchmark_manifest import BENCHMARK_GROUND_TRUTH
+# Clears read-only flags on .git/objects before deleting (plain shutil.rmtree raises
+# PermissionError on Windows when a stale clone has to be removed and re-cloned).
+from src.dataset.generate_synthetic import safe_rmtree
 
 # depth=1 -> shallow snapshot (accuracy benchmarks: ground truth is per-snapshot)
 # depth=None -> full history (performance/scaling only; see PERFORMANCE_ONLY_REPOS)
@@ -100,9 +102,9 @@ def fetch_repository(repo_info: Dict[str, Any]) -> None:
         if _can_reuse(target_dir, repo_name, pinned_commit, depth):
             print(f"[-] '{repo_name}' already present and valid. Skipping.")
             return
-        shutil.rmtree(target_dir)
+        safe_rmtree(target_dir)
     elif target_dir.exists():
-        shutil.rmtree(target_dir)
+        safe_rmtree(target_dir)
 
     target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -136,7 +138,7 @@ def fetch_repository(repo_info: Dict[str, Any]) -> None:
         progress.pbar.close()
         print(f"Error fetching repository '{repo_name}': {e}")
         if target_dir.exists():
-            shutil.rmtree(target_dir)
+            safe_rmtree(target_dir)
         raise RuntimeError(f"Failed to clone required benchmark repository '{repo_name}': {e}") from e
 
 

@@ -1,4 +1,5 @@
 import abc
+import functools
 import json
 import re
 import shutil
@@ -41,12 +42,18 @@ _UNIT_MB = {
 }
 
 
+@functools.lru_cache(maxsize=1)
 def is_docker_available() -> bool:
-    """Checks if Docker daemon is running and reachable."""
+    """Checks if Docker daemon is running and reachable.
+
+    The answer is cached for the lifetime of the process so that every run of a
+    benchmark uses the same backend: without caching, a single slow `docker info`
+    (common on Docker Desktop under load) would silently switch that one run to the
+    local-binary fallback and mix measurement modes within a session."""
     if not shutil.which("docker"):
         return False
     try:
-        res = subprocess.run(["docker", "info"], capture_output=True, timeout=2.0)
+        res = subprocess.run(["docker", "info"], capture_output=True, timeout=10.0)
         return res.returncode == 0
     except Exception:
         return False

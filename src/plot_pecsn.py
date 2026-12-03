@@ -882,7 +882,7 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
             crossing_th = th_time / 0.05
             ax.plot(crossing_th, 5.0, marker="o", color=truff_shades[t_idx % len(truff_shades)], markersize=8, zorder=10)
             ax.annotate(
-                f"TruffleHog ({t}c):\nNeeds ≥ {crossing_th:.0f}s pipeline\nfor ≤ 5% budget",
+                f"TruffleHog ({t}c):\nNeeds ≥ {crossing_th:.1f}s pipeline\nfor ≤ 5% budget",
                 xy=(crossing_th, 5.0),
                 xytext=(crossing_th + 30, 7.5),
                 arrowprops=dict(arrowstyle="->", color=truff_shades[t_idx % len(truff_shades)], lw=1.5),
@@ -895,7 +895,7 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
             crossing_g = g_time / 0.05
             ax.plot(crossing_g, 5.0, marker="o", color=git_shades[t_idx % len(git_shades)], markersize=8, zorder=10)
             ax.annotate(
-                f"Gitleaks ({t}c):\nNeeds ≥ {crossing_g:.0f}s pipeline\nfor ≤ 5% budget",
+                f"Gitleaks ({t}c):\nNeeds ≥ {crossing_g:.1f}s pipeline\nfor ≤ 5% budget",
                 xy=(crossing_g, 5.0),
                 xytext=(crossing_g + 20, 2.2),
                 arrowprops=dict(arrowstyle="->", color=git_shades[t_idx % len(git_shades)], lw=1.5),
@@ -1162,7 +1162,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
     fig.text(
         0.5,
         0.03,
-        "Note: Precision and Recall reported with 95% Wilson score confidence intervals; F1 and F2 scores reported with repo-clustered bootstrap 95% CIs (B=10,000 resamples).\n"
+        "Note: Precision and Recall reported with 95% Wilson score confidence intervals; F1 and F2 with percentile bootstrap 95% CIs (B=10,000 resamples):\n"
+        "repo-clustered for the synthetic corpus; per-secret outcome resampling with Poisson-modelled FPs for the single WrongSecrets repository.\n"
         "McNemar paired exact test evaluates discordance between matched findings across scanners (* p < 0.05, ** p < 0.01, *** p < 0.001).",
         ha="center",
         fontsize=8.5,

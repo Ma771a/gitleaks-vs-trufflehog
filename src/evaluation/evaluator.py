@@ -228,6 +228,12 @@ def parse_repo_metadata(repo_name: str) -> Tuple[Any, Any]:
     return "real", None
 
 
+def is_history_only(gt: Dict[str, Any]) -> bool:
+    """A secret is history-only if it was deleted later or is absent at HEAD. Used for
+    every head/history split so the two subsets are always complementary."""
+    return bool(gt.get("is_deleted", False) or not gt.get("present_at_head", True))
+
+
 def _safe_round(val: float, digits: int = 4) -> float:
     return round(val, digits) if not np.isnan(val) else NAN
 
@@ -426,8 +432,8 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     subsets_defs = [("global", "synthetic_pooled", lambda k, g: True)]
     for stype in secret_types:
         subsets_defs.append(("secret_type", stype, lambda k, g, s=stype: g.get("secret_type") == s))
-    subsets_defs.append(("history_state", "head_present", lambda k, g: not g.get("is_deleted", False)))
-    subsets_defs.append(("history_state", "history_only", lambda k, g: g.get("is_deleted", False) or not g.get("present_at_head", True)))
+    subsets_defs.append(("history_state", "head_present", lambda k, g: not is_history_only(g)))
+    subsets_defs.append(("history_state", "history_only", lambda k, g: is_history_only(g)))
     for enc in ["plain", *ENCODINGS]:
         subsets_defs.append(("encoding", enc, lambda k, g, e=enc: g.get("encoding", "plain") == e))
 
@@ -561,11 +567,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             else:
                 outcome = "single_scanner"
 
-            history_state = (
-                "history_only"
-                if (gt.get("is_deleted", False) or not gt.get("present_at_head", True))
-                else "head_present"
-            )
+            history_state = "history_only" if is_history_only(gt) else "head_present"
             per_secret_rows.append({
                 "dataset": ds_name,
                 "repo": repo_name,
@@ -746,8 +748,8 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
         paired_data["mcnemar_tests"]["overall"] = compute_mcnemar(common_keys, g_out, t_out)
 
-        head_keys = [k for k in common_keys if not synth_catalog[k].get("is_deleted", False)]
-        del_keys = [k for k in common_keys if synth_catalog[k].get("is_deleted", False) or not synth_catalog[k].get("present_at_head", True)]
+        head_keys = [k for k in common_keys if not is_history_only(synth_catalog[k])]
+        del_keys = [k for k in common_keys if is_history_only(synth_catalog[k])]
         paired_data["mcnemar_tests"]["by_history_state"] = {
             "head_present": compute_mcnemar(head_keys, g_out, t_out),
             "history_only": compute_mcnemar(del_keys, g_out, t_out),

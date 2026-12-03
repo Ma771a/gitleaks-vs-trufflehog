@@ -399,7 +399,17 @@ def plot_recall_stratification(pooled_df: pd.DataFrame, paired_tests: Dict[str, 
 # ==============================================================================
 # 5. Paired Differences & Effect Size Diagnostics
 # ==============================================================================
-def plot_paired_differences(df: pd.DataFrame, paired_tests: Dict[str, Any]):
+def _is_local_binary_run(meta: Optional[Dict[str, Any]]) -> bool:
+    """True when benchmark_runs.json was recorded with the local-binary fallback (psutil RSS)."""
+    images = (meta or {}).get("images", {})
+    return any(
+        str(info.get("digest", "")).startswith("local-binary:")
+        for info in images.values()
+        if isinstance(info, dict)
+    )
+
+
+def plot_paired_differences(df: pd.DataFrame, paired_tests: Dict[str, Any], meta: Optional[Dict[str, Any]] = None):
     synth = df[df["tier"] != "real"].copy()
     if synth.empty:
         return
@@ -407,35 +417,46 @@ def plot_paired_differences(df: pd.DataFrame, paired_tests: Dict[str, Any]):
     counts = _synth_counts(df)
 
     pivot = synth.pivot(index=["repo", "tier"], columns="scanner").reset_index()
+    mem_label = "Δ Peak RSS Memory (MB)" if _is_local_binary_run(meta) else "Δ Peak cgroup Memory (MB)"
 
     panels = [
         ("net_time_median_s", "net_time_s", "Δ Net Scan Time (s)\n(TruffleHog - Gitleaks)"),
-        ("peak_ram_median_mb", "peak_ram_mb", "Δ Peak cgroup Memory (MB)\n(TruffleHog - Gitleaks)"),
+        ("peak_ram_median_mb", "peak_ram_mb", f"{mem_label}\n(TruffleHog - Gitleaks)"),
         ("f2", "f2", "Δ F2-Score (Recall Focus)\n(TruffleHog - Gitleaks)"),
     ]
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
     overall_tests = paired_tests.get("synthetic_paired_metrics_overall", {})
+    rng = np.random.default_rng(SHUFFLE_SEED)
 
     for idx, (col, key, label) in enumerate(panels):
         ax = axes[idx]
         sub = pivot[[("tier", ""), (col, "gitleaks"), (col, "trufflehog")]].dropna()
         diffs = (sub[(col, "trufflehog")] - sub[(col, "gitleaks")]).to_numpy()
-        tiers = sub[("tier", "")].to_numpy()
+        tiers = sub[("tier", "")].to_numpy(dtype=int)
 
         ax.axhline(0.0, color="gray", linestyle="--", linewidth=1.2, alpha=0.8)
-        sns.boxplot(y=diffs, ax=ax, color="#e0e0e0", width=0.35, showfliers=False)
-        sns.stripplot(y=diffs, x=[0] * len(diffs), hue=tiers, palette="viridis",
-                      size=7, jitter=0.15, alpha=0.85, ax=ax)
-        if ax.get_legend():
-            ax.get_legend().remove()
+        # Box and per-repository points share x = 0 (seaborn's y-only boxplot and the
+        # categorical stripplot used to land on different x slots, leaving the points
+        # detached from the box and under the legend). Jitter is seeded for reproducibility.
+        ax.boxplot(diffs, positions=[0], widths=0.35, showfliers=False, patch_artist=True,
+                   boxprops={"facecolor": "#e0e0e0", "edgecolor": "#555555"},
+                   medianprops={"color": "#333333", "linewidth": 1.6},
+                   whiskerprops={"color": "#555555"}, capprops={"color": "#555555"})
+        tier_levels = sorted(set(int(t) for t in tiers))
+        cmap = plt.get_cmap("viridis", max(len(tier_levels), 1))
+        jitter = rng.uniform(-0.12, 0.12, len(diffs))
+        for t_idx, t_val in enumerate(tier_levels):
+            sel = tiers == t_val
+            ax.scatter(jitter[sel], diffs[sel], color=cmap(t_idx), s=40, alpha=0.85,
+                       edgecolors="none", zorder=3, label=f"{t_val} commits")
 
         stat = overall_tests.get(key, {})
         hl = stat.get("hodges_lehmann", float(np.median(diffs)))
         hl_lo = stat.get("hl_ci95_low", hl)
         hl_hi = stat.get("hl_ci95_high", hl)
 
-        ax.errorbar(0.28, hl, yerr=[[max(hl - hl_lo, 0)], [max(hl_hi - hl, 0)]],
+        ax.errorbar(0.35, hl, yerr=[[max(hl - hl_lo, 0)], [max(hl_hi - hl, 0)]],
                     fmt="D", color="#b2182b", markersize=9, capsize=5, elinewidth=2.5,
                     label=f"Hodges-Lehmann\n{hl:.2f} [{hl_lo:.2f}, {hl_hi:.2f}]")
 
@@ -446,11 +467,13 @@ def plot_paired_differences(df: pd.DataFrame, paired_tests: Dict[str, Any]):
         ax.set_title(label, weight="bold", fontsize=11, pad=12)
         ax.set_ylabel(label)
         ax.set_xticks([])
-        ax.annotate(f"Wilcoxon padj: {p_adj:.4f} ({stars})\nRank-Biserial r: {r_bi:.2f}",
+        ax.set_xlim(-0.45, 1.0)
+        p_txt = "< 0.0001" if p_adj < 0.0001 else f"= {p_adj:.4f}"
+        ax.annotate(f"Wilcoxon padj {p_txt} ({stars})\nRank-Biserial r: {r_bi:.2f}",
                     xy=(0.5, 0.04), xycoords="axes fraction", ha="center",
                     fontsize=9, weight="bold", bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="gray", alpha=0.8))
 
-        ax.legend(loc="upper right", fontsize=8.5)
+        ax.legend(loc="center right", fontsize=8.5)
         sns.despine(ax=ax)
 
     fig.text(
@@ -473,12 +496,7 @@ def plot_memory_footprint(df: pd.DataFrame, meta: Optional[Dict] = None):
         return
     synth["tier"] = synth["tier"].astype(int)
 
-    images = (meta or {}).get("images", {})
-    is_local = any(
-        str(info.get("digest", "")).startswith("local-binary:")
-        for info in images.values()
-        if isinstance(info, dict)
-    )
+    is_local = _is_local_binary_run(meta)
     mem_ylabel = "Peak RSS Memory (MB)" if is_local else "Peak Memory — cgroup incl. page cache (MB)"
 
     fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(14, 5.5), gridspec_kw={"width_ratios": [1.4, 1.0]})
@@ -608,7 +626,7 @@ def main():
     plot_throughput_comparison(df_summary, paired_tests)
     plot_accuracy_comparison(df_summary, df_pooled, paired_tests)
     plot_recall_stratification(df_pooled, paired_tests)
-    plot_paired_differences(df_summary, paired_tests)
+    plot_paired_differences(df_summary, paired_tests, meta)
     plot_memory_footprint(df_summary, meta)
     plot_cicd_overhead(df_summary)
 

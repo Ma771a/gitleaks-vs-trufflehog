@@ -190,6 +190,8 @@ You can run each stage independently (use the Python module invocations directly
 
 5. **Run Unit & Artifact Consistency Tests:**
    ```bash
+   make test
+   # Or directly:
    python -m unittest discover -s tests -v
    ```
 
