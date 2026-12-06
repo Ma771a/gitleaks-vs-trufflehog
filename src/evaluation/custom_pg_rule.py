@@ -25,8 +25,8 @@ from config import (
 from src.evaluation.evaluator import is_history_only, load_ground_truth, match_detail
 from src.evaluation.metrics import compute_f_beta, compute_precision, compute_recall
 from src.evaluation.stats import (
-    bootstrap_f_beta_ci,
-    bootstrap_f_beta_ci_repos,
+    bootstrap_classification_ci_repos,
+    bootstrap_recall_ci_repos,
     wilson_ci,
 )
 from src.scanners.base import _portable_path
@@ -100,10 +100,14 @@ def score_synthetic_corpus(
     rec = compute_recall(total_tp, total_fn)
     f1 = compute_f_beta(prec, rec, beta=1.0)
     f2 = compute_f_beta(prec, rec, beta=2.0)
-    p_lo, p_hi = wilson_ci(total_tp, total_tp + total_fp)
-    r_lo, r_hi = wilson_ci(total_tp, total_tp + total_fn)
-    f1_lo, f1_hi = bootstrap_f_beta_ci_repos(repo_counts, beta=1.0, seed=SHUFFLE_SEED)
-    f2_lo, f2_hi = bootstrap_f_beta_ci_repos(repo_counts, beta=2.0, seed=SHUFFLE_SEED)
+
+    cis = bootstrap_classification_ci_repos(repo_counts, seed=SHUFFLE_SEED)
+    p_lo, p_hi = cis["precision"]
+    r_lo, r_hi = cis["recall"]
+    f1_lo, f1_hi = cis["f1"]
+    f2_lo, f2_hi = cis["f2"]
+
+    synth_repos_list = sorted(repo_findings)
 
     def _subset_rows(group_keys: Sequence[str], extractor) -> Dict[str, Dict[str, Any]]:
         out: Dict[str, Dict[str, Any]] = {}
@@ -113,7 +117,15 @@ def score_synthetic_corpus(
             tp_s = sum(1 for k in keys if detected[k])
             fn_s = n_gt - tp_s
             r_s = compute_recall(tp_s, fn_s)
-            lo_s, hi_s = wilson_ci(tp_s, n_gt)
+
+            sub_repo_counts: List[Tuple[int, int]] = []
+            for r_name in synth_repos_list:
+                r_keys = [k for k in keys if k[0] == r_name]
+                if r_keys:
+                    r_tp = sum(1 for k in r_keys if detected[k])
+                    sub_repo_counts.append((r_tp, len(r_keys) - r_tp))
+            lo_s, hi_s = bootstrap_recall_ci_repos(sub_repo_counts, seed=SHUFFLE_SEED)
+
             out[label] = {
                 "n_ground_truth": n_gt,
                 "tp": tp_s,
@@ -230,11 +242,8 @@ def score_real_repo(
     rec = compute_recall(tp, fn)
     f1 = compute_f_beta(prec, rec, beta=1.0)
     f2 = compute_f_beta(prec, rec, beta=2.0)
-    outcomes = [idx in matched for idx in range(len(gt_secrets))]
     p_lo, p_hi = wilson_ci(tp, tp + fp)
     r_lo, r_hi = wilson_ci(tp, tp + fn)
-    f1_lo, f1_hi = bootstrap_f_beta_ci(outcomes, fp, beta=1.0, seed=SHUFFLE_SEED)
-    f2_lo, f2_hi = bootstrap_f_beta_ci(outcomes, fp, beta=2.0, seed=SHUFFLE_SEED)
 
     row.update({
         "n_ground_truth": len(gt_secrets),
@@ -248,11 +257,11 @@ def score_real_repo(
         "recall_ci95_low": _round_or_none(r_lo),
         "recall_ci95_high": _round_or_none(r_hi),
         "f1": _round_or_none(f1),
-        "f1_ci95_low": _round_or_none(f1_lo),
-        "f1_ci95_high": _round_or_none(f1_hi),
+        "f1_ci95_low": None,
+        "f1_ci95_high": None,
         "f2": _round_or_none(f2),
-        "f2_ci95_low": _round_or_none(f2_lo),
-        "f2_ci95_high": _round_or_none(f2_hi),
+        "f2_ci95_low": None,
+        "f2_ci95_high": None,
     })
     return row
 

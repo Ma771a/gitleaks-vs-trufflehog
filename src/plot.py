@@ -1,31 +1,62 @@
+"""Unified Benchmark Visualization Suite.
+
+Generates the 8 primary figures in `figures/` (300 DPI PNG & SVG):
+1. warmup_convergence: Normalized cold-start vs steady-state settling (Median + IQR)
+2. empirical_cdf: Non-parametric eCDFs of Latency and Peak Memory (P50, P95, P99)
+3. trade_off_frontier: Dual-axis Throughput vs Peak Memory frontier (Median + IQR)
+4. secret_concordance: Secret detection agreement/disagreement breakdown (McNemar)
+5. cicd_budget_contour: Parametric CI/CD latency overhead iso-budget curves
+6. accuracy_table: Publication summary table reading cluster-bootstrap & Wilson CIs
+7. execution_time_distribution: Log-scale boxplots with Max tail markers + CoV strip
+8. risk_exposure_heatmap: Residual synthetic secrets missed by both default scanners
+"""
+
+import argparse
 import json
 import sys
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
+import matplotlib.lines as mlines
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import scipy.stats as stats
 import seaborn as sns
 
 from config import (
     BENCHMARK_RUNS_FILE,
-    ENCODINGS,
+    DISAGREEMENT_SUMMARY_FILE,
     FIGURES_DIR,
     METRICS_SUMMARY_FILE,
     PAIRED_TESTS_FILE,
     PLOT_CONFIG,
     POOLED_ACCURACY_FILE,
     SECRET_PATTERNS,
-    SHUFFLE_SEED,
 )
-from src.evaluation.stats import bootstrap_ci
 
 PALETTE = PLOT_CONFIG["palette"]
 
+COLOR_GITLEAKS = PALETTE.get("gitleaks", "#2b5c8f")
+COLOR_TRUFFLEHOG = PALETTE.get("trufflehog", "#d95f02")
+NAVY_HEADER = "#2c3e50"
+COLOR_MAX_DIAMOND = "#800080"
+COLOR_BUDGET_LINE = "#c0392b"
+COLOR_BUDGET_ZONE = "#27ae60"
+
 SC_STYLES = {
-    "gitleaks": {"color": PALETTE.get("gitleaks", "#2b5c8f"), "marker": "o", "linestyle": "-", "label": "Gitleaks"},
-    "trufflehog": {"color": PALETTE.get("trufflehog", "#d95f02"), "marker": "s", "linestyle": "--", "label": "TruffleHog"},
+    "gitleaks": {
+        "color": COLOR_GITLEAKS,
+        "marker": "o",
+        "linestyle": "-",
+        "label": "Gitleaks",
+    },
+    "trufflehog": {
+        "color": COLOR_TRUFFLEHOG,
+        "marker": "s",
+        "linestyle": "--",
+        "label": "TruffleHog",
+    },
 }
 
 SECRET_TYPE_LABELS = {
@@ -44,38 +75,38 @@ ENCODING_LABELS = {
 }
 
 
-def apply_plot_style():
-    """Sets a publication-grade, colorblind and grayscale friendly visual style."""
+def apply_plot_style() -> None:
+    """Sets publication-grade style with clear typography, fine grids, and clean borders."""
     sns.set_theme(style="whitegrid", font=PLOT_CONFIG.get("font_family", "sans-serif"))
     plt.rcParams.update({
-        "font.size": 11,
+        "font.size": 10.5,
         "axes.labelsize": 11,
-        "axes.titlesize": 13,
+        "axes.titlesize": 12.5,
         "xtick.labelsize": 10,
         "ytick.labelsize": 10,
-        "legend.fontsize": 10,
-        "figure.titlesize": 14,
+        "legend.fontsize": 9.5,
+        "figure.titlesize": 13.5,
         "grid.linestyle": ":",
-        "grid.alpha": 0.35,
+        "grid.alpha": 0.40,
         "axes.edgecolor": "#333333",
-        "axes.linewidth": 0.8,
+        "axes.linewidth": 0.85,
     })
 
 
-OLD_FIGURES_DIR = FIGURES_DIR / "old_fig"
-OLD_FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _save(stem: str):
-    # save figure in png and svg format into old_fig
+def _save(stem: str, output_dir: Optional[Path] = None) -> None:
+    """Saves the active figure in both 300 DPI PNG and vector SVG formats."""
+    out_dir = output_dir or FIGURES_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
     for ext in (".png", ".svg"):
-        out_file = OLD_FIGURES_DIR / f"{stem}{ext}"
+        out_file = out_dir / f"{stem}{ext}"
         plt.savefig(out_file, dpi=PLOT_CONFIG.get("dpi", 300), bbox_inches="tight")
     plt.close()
-    print(f"    [OK] Saved {stem}.png & {stem}.svg in {OLD_FIGURES_DIR.name}/")
+    print(f"    [OK] Saved {stem}.png & {stem}.svg")
 
 
-def p_to_stars(p: float) -> str:
+def p_to_stars(p: Optional[float]) -> str:
+    if p is None or pd.isna(p):
+        return "ns"
     if p < 0.001:
         return "***"
     if p < 0.01:
@@ -85,556 +116,1220 @@ def p_to_stars(p: float) -> str:
     return "ns"
 
 
-def _synth_counts(df: pd.DataFrame) -> Dict[str, int]:
-    synth = df[df["tier"] != "real"]
-    n_repos = int(synth["repo"].nunique())
-    n_tiers = int(synth["tier"].nunique())
-    n_seeds = int(synth["seed"].dropna().nunique()) if "seed" in synth else 0
-    return {"n_repos": n_repos, "n_tiers": n_tiers, "n_seeds": n_seeds}
+def fmt_p_val(p: Optional[float]) -> str:
+    if p is None or pd.isna(p):
+        return "—"
+    if p < 0.001:
+        return "p < 0.001"
+    return f"p={p:.3f}"
 
 
-# ==============================================================================
-# 1. Execution Time Scaling (Raw vs Net)
-# ==============================================================================
-def plot_execution_time_scaling(df: pd.DataFrame, meta: Dict[str, Any]):
-    synth = df[df["tier"] != "real"].copy()
-    if synth.empty:
-        return
-    synth["tier"] = synth["tier"].astype(int)
-    synth = synth.sort_values("tier")
-    baseline = meta.get("docker_baseline_sec", {})
-    counts = _synth_counts(df)
-    rng = np.random.default_rng(SHUFFLE_SEED)
-
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6), sharex=True)
-
-    # Left: Raw Wall-Clock Time
-    ax = axes[0]
-    for sc, style in SC_STYLES.items():
-        sub = synth[synth["scanner"] == sc]
-        tiers = sorted(sub["tier"].unique())
-        meds = [sub[sub["tier"] == t]["raw_time_median_s"].median() for t in tiers]
-        q25 = [sub[sub["tier"] == t]["raw_time_median_s"].quantile(0.25) for t in tiers]
-        q75 = [sub[sub["tier"] == t]["raw_time_median_s"].quantile(0.75) for t in tiers]
-
-        ax.plot(tiers, meds, color=style["color"], marker=style["marker"],
-                linestyle=style["linestyle"], linewidth=2.2, markersize=7, label=style["label"])
-        ax.fill_between(tiers, q25, q75, color=style["color"], alpha=0.18)
-
-        jitter = rng.uniform(-8, 8, len(sub))
-        ax.scatter(sub["tier"] + jitter, sub["raw_time_median_s"],
-                   color=style["color"], alpha=0.35, s=18, edgecolors="none")
-
-        base_s = baseline.get(sc, 0.0)
-        if base_s > 0:
-            ax.axhline(base_s, color=style["color"], linestyle=":", alpha=0.7,
-                       label=f"{style['label']} Startup Baseline ({base_s:.2f}s)")
-
-    ax.set_title("(A) Raw Wall-Clock Time\n(incl. container startup overhead)", weight="bold")
-    ax.set_xlabel("Repository Commit Depth")
-    ax.set_ylabel("Raw Wall-Clock Duration (s)")
-    ax.set_xticks(sorted(synth["tier"].unique()))
-    ax.legend(loc="upper left", framealpha=0.9)
-    sns.despine(ax=ax)
-
-    # Right: Baseline-Subtracted (Net) Scan Time + Theil-Sen fit
-    ax2 = axes[1]
-    fit_texts: List[str] = []
-    for sc, style in SC_STYLES.items():
-        sub = synth[synth["scanner"] == sc]
-        tiers = sorted(sub["tier"].unique())
-        meds = [sub[sub["tier"] == t]["net_time_median_s"].median() for t in tiers]
-        q25 = [sub[sub["tier"] == t]["net_time_median_s"].quantile(0.25) for t in tiers]
-        q75 = [sub[sub["tier"] == t]["net_time_median_s"].quantile(0.75) for t in tiers]
-
-        ax2.plot(tiers, meds, color=style["color"], marker=style["marker"],
-                 linestyle=style["linestyle"], linewidth=2.2, markersize=7, label=style["label"])
-        ax2.fill_between(tiers, q25, q75, color=style["color"], alpha=0.18)
-
-        x_all = sub["tier"].to_numpy(dtype=float)
-        y_all = sub["net_time_median_s"].to_numpy(dtype=float)
-        res = stats.theilslopes(y_all, x_all, alpha=0.95)
-        slope, intercept = res.slope, res.intercept
-        r_val, _ = stats.pearsonr(x_all, y_all)
-        r2 = r_val ** 2
-
-        x_fit = np.linspace(min(tiers), max(tiers), 50)
-        ax2.plot(x_fit, intercept + slope * x_fit, color=style["color"], linestyle=":", alpha=0.85, linewidth=1.5)
-
-        beta_ms = slope * 1000.0
-        fit_texts.append(f"{style['label']}: T(n) = {intercept:.3f} + {slope:.5f}n ({beta_ms:.2f} ms/commit, R²={r2:.2f})")
-
-    ax2.set_title("(B) Baseline-Subtracted (Net) Scan Time\n(with Theil-Sen Robust Regression)", weight="bold")
-    ax2.set_xlabel("Repository Commit Depth")
-    ax2.set_ylabel("Net Scan Time (s)")
-    ax2.set_xticks(sorted(synth["tier"].unique()))
-    ax2.legend(loc="upper left", framealpha=0.9)
-    sns.despine(ax=ax2)
-
-    fig.text(
-        0.5, 0.01,
-        f"Note: Shaded band = IQR over N={counts['n_seeds']} seeds; points = seed medians. Fits: {'; '.join(fit_texts)}",
-        ha="center", fontsize=8.5, style="italic",
-    )
-    plt.suptitle("Execution Time Scaling & Container Overhead Decomposition", weight="bold", y=1.02)
-    plt.tight_layout()
-    _save("execution_time_scaling")
+def _filter_timing_runs(runs_data: Dict[str, Any], include_warmup: bool = True) -> pd.DataFrame:
+    """Extracts successful non-memory runs from benchmark_runs.json."""
+    runs = runs_data.get("runs", [])
+    if not runs:
+        return pd.DataFrame()
+    df = pd.DataFrame(runs)
+    if df.empty:
+        return df
+    if "status" in df.columns:
+        df = df[df["status"] == "SUCCESS"]
+    if "phase" in df.columns:
+        df = df[df["phase"] != "memory"]
+    if not include_warmup and "warmup" in df.columns:
+        df = df[~df["warmup"]]
+    return df.copy()
 
 
-# ==============================================================================
-# 2. Throughput Comparison & Speedup Ratio
-# ==============================================================================
-def plot_throughput_comparison(df: pd.DataFrame, paired_tests: Dict[str, Any]):
-    synth = df[df["tier"] != "real"].copy()
-    if synth.empty:
-        return
-    synth["tier"] = synth["tier"].astype(int)
-    tiers = sorted(synth["tier"].unique())
-    rng = np.random.default_rng(SHUFFLE_SEED)
-
-    fig, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(10, 8), sharex=True,
-                                         gridspec_kw={"height_ratios": [3, 1.2]})
-
-    for sc, style in SC_STYLES.items():
-        sub = synth[synth["scanner"] == sc]
-        meds = [sub[sub["tier"] == t]["throughput_median_cps"].median() for t in tiers]
-        q25 = [sub[sub["tier"] == t]["throughput_median_cps"].quantile(0.25) for t in tiers]
-        q75 = [sub[sub["tier"] == t]["throughput_median_cps"].quantile(0.75) for t in tiers]
-
-        ax_top.plot(tiers, meds, color=style["color"], marker=style["marker"],
-                    linestyle=style["linestyle"], linewidth=2.2, markersize=7, label=style["label"])
-        ax_top.fill_between(tiers, q25, q75, color=style["color"], alpha=0.18)
-
-        jitter = rng.uniform(-8, 8, len(sub))
-        ax_top.scatter(sub["tier"] + jitter, sub["throughput_median_cps"],
-                       color=style["color"], alpha=0.35, s=18, edgecolors="none")
-
-    ax_top.set_title("Scanning Throughput by Repository Commit Depth", weight="bold", pad=12)
-    ax_top.set_ylabel("Throughput (Commits / Second)")
-    ax_top.legend(loc="upper right", framealpha=0.9)
-    sns.despine(ax=ax_top)
-
-    pivot = synth.pivot(index=["tier", "seed"], columns="scanner", values="throughput_median_cps").reset_index()
-    pivot["speedup"] = pivot["gitleaks"] / np.maximum(pivot["trufflehog"], 0.01)
-
-    speedup_meds, speedup_lo, speedup_hi = [], [], []
-    tier_tests = paired_tests.get("synthetic_paired_metrics_by_tier", {})
-
-    for t in tiers:
-        s_vals = pivot[pivot["tier"] == t]["speedup"].dropna().to_numpy()
-        med = float(np.median(s_vals))
-        lo, hi = bootstrap_ci(s_vals, stat_fn=np.median, seed=SHUFFLE_SEED)
-        speedup_meds.append(med)
-        speedup_lo.append(lo)
-        speedup_hi.append(hi)
-
-    yerr = [
-        np.maximum(np.array(speedup_meds) - np.array(speedup_lo), 0),
-        np.maximum(np.array(speedup_hi) - np.array(speedup_meds), 0),
-    ]
-
-    ax_bot.errorbar(tiers, speedup_meds, yerr=yerr, fmt="o-", color="#1f77b4",
-                    linewidth=2.0, markersize=6, capsize=4, label="Gitleaks Speedup Ratio")
-    ax_bot.axhline(1.0, color="gray", linestyle="--", alpha=0.7, label="Parity (1.0x)")
-
-    for t, med in zip(tiers, speedup_meds):
-        t_stat = tier_tests.get(str(t), {}).get("throughput_cps", {})
-        p_val = t_stat.get("wilcoxon_p_adjusted", t_stat.get("wilcoxon_p", 1.0))
-        stars = p_to_stars(p_val)
-        ann = f"{med:.1f}x ({stars})" if stars != "ns" else f"{med:.1f}x"
-        ax_bot.annotate(ann, (t, med), xytext=(0, 9), textcoords="offset points",
-                        ha="center", fontsize=9, weight="bold")
-
-    ax_bot.set_ylabel("Speedup (x)")
-    ax_bot.set_xlabel("Repository Commit Depth")
-    ax_bot.set_xticks(tiers)
-    ax_bot.legend(loc="upper right", framealpha=0.9)
-    sns.despine(ax=ax_bot)
-
-    fig.text(
-        0.5, 0.01,
-        "Top: Shaded ribbon = IQR; points = seed medians. Bottom: Error bars = 95% bootstrap CI on speedup ratio (per-tier n=5 Wilcoxon is descriptive; min exact p=0.0625).",
-        ha="center", fontsize=8.5, style="italic",
-    )
-    plt.tight_layout()
-    _save("throughput_comparison")
-
-
-# ==============================================================================
-# 3. Pooled Accuracy Forest Plot (Precision, Recall, F1, F2)
-# ==============================================================================
-def plot_accuracy_comparison(df_summary: pd.DataFrame, pooled_df: pd.DataFrame, paired_tests: Dict[str, Any]):
-    global_acc = pooled_df[(pooled_df["dataset"] == "synthetic") & (pooled_df["category"] == "global")].copy()
-    if global_acc.empty:
-        return
-
-    counts = _synth_counts(df_summary)
-    metrics = [
-        ("precision", "precision_ci95_low", "precision_ci95_high", "Precision\n(95% Wilson CI)"),
-        ("recall", "recall_ci95_low", "recall_ci95_high", "Recall (Detection Rate)\n(95% Wilson CI)"),
-        ("f1", "f1_ci95_low", "f1_ci95_high", "F1-Score\n(95% Cluster Bootstrap CI)"),
-        ("f2", "f2_ci95_low", "f2_ci95_high", "F2-Score (β=2)\n(95% Cluster Bootstrap CI)"),
-    ]
-
-    fig, axes = plt.subplots(1, 4, figsize=(15, 5), sharey=True)
-    mcnemar_p = paired_tests.get("mcnemar_tests", {}).get("overall", {}).get("p_value", 1.0)
-    mcnemar_stars = p_to_stars(mcnemar_p)
-
-    scanners = sorted(global_acc["scanner"].unique())
-    y_pos = np.arange(len(scanners))
-
-    for idx, (m_val, m_lo, m_hi, m_label) in enumerate(metrics):
-        ax = axes[idx]
-        for s_idx, sc in enumerate(scanners):
-            row = global_acc[global_acc["scanner"] == sc].iloc[0]
-            val, lo, hi = row[m_val], row[m_lo], row[m_hi]
-            color = PALETTE.get(sc, "#333333")
-
-            err_lo = max(val - lo, 0)
-            err_hi = max(hi - val, 0)
-
-            ax.errorbar(val, s_idx, xerr=[[err_lo], [err_hi]], fmt="o", color=color,
-                        markersize=9, capsize=5, elinewidth=2.2, capthick=2.0)
-            ax.annotate(f"{val:.3f}\n[{lo:.3f}, {hi:.3f}]", (val, s_idx), xytext=(0, 10),
-                        textcoords="offset points", ha="center", fontsize=8.5, weight="bold", color=color)
-
-        ax.set_title(m_label, weight="bold", fontsize=11, pad=12)
-        ax.set_xlim(0.0, 1.08)
-        ax.set_yticks(y_pos)
-        ax.set_yticklabels([s.capitalize() for s in scanners], weight="bold" if idx == 0 else "normal")
-        if idx > 0:
-            ax.tick_params(left=False)
-
-        if m_val == "recall":
-            ax.text(0.5, -0.22, f"McNemar: p={mcnemar_p:.4f} ({mcnemar_stars})",
-                    transform=ax.transAxes, ha="center", fontsize=9, weight="bold", color="#d95f02")
-
-        sns.despine(ax=ax)
-
-    n_gt = int(global_acc["n_ground_truth"].iloc[0])
-    fig.text(
-        0.5, 0.01,
-        f"Pooled over N={n_gt} synthetic ground-truth secrets across {counts['n_repos']} repositories ({counts['n_seeds']} seeds × {counts['n_tiers']} tiers). P/R: Wilson 95% CI; F1/F2: repo-cluster bootstrap 95% CI.",
-        ha="center", fontsize=9, style="italic",
-    )
-    plt.suptitle("Pooled Synthetic Classification Accuracy with 95% Confidence Intervals", weight="bold", y=1.03)
-    plt.tight_layout()
-    _save("accuracy_comparison")
-
-
-# ==============================================================================
-# 4. Recall Stratification (Secret Type, Git History State, Encoding)
-# ==============================================================================
-def _plot_recall_panel(ax, sub_df: pd.DataFrame, keys: List[str], labels: List[str], title: str):
-    x = np.arange(len(keys))
-    width = 0.35
-    counts = [0] * len(keys)
-
-    for s_idx, sc in enumerate(["gitleaks", "trufflehog"]):
-        sub = sub_df[sub_df["scanner"] == sc].set_index("subset")
-        vals, err_lo, err_hi = [], [], []
-        for k_idx, key in enumerate(keys):
-            if key in sub.index:
-                row = sub.loc[key]
-                v, lo, hi = row["recall"], row["recall_ci95_low"], row["recall_ci95_high"]
-                vals.append(v)
-                err_lo.append(max(v - lo, 0))
-                err_hi.append(max(hi - v, 0))
-                counts[k_idx] = int(row["n_ground_truth"])
-            else:
-                vals.append(0.0)
-                err_lo.append(0.0)
-                err_hi.append(0.0)
-
-        pos = x + (s_idx - 0.5) * width
-        ax.bar(pos, vals, width, yerr=[err_lo, err_hi], capsize=4,
-               label=sc.capitalize(), color=PALETTE.get(sc), alpha=0.9)
-        for p, v in zip(pos, vals):
-            ax.annotate(f"{v:.2f}", (p, v), xytext=(0, 7), textcoords="offset points",
-                        ha="center", fontsize=8, weight="bold")
-
-    ax.set_xticks(x)
-    ax.set_xticklabels([f"{lbl}\n(n={cnt})" for lbl, cnt in zip(labels, counts)], fontsize=8.5)
-    ax.set_ylim(0, 1.18)
-    ax.set_title(title, weight="bold", fontsize=11)
-    ax.legend(loc="lower right", fontsize=8.5)
-    sns.despine(ax=ax)
-
-
-def plot_recall_stratification(pooled_df: pd.DataFrame, paired_tests: Dict[str, Any]):
-    synth_df = pooled_df[pooled_df["dataset"] == "synthetic"].copy()
-    st_df = synth_df[synth_df["category"] == "secret_type"]
-    hist_df = synth_df[synth_df["category"] == "history_state"]
-    enc_df = synth_df[synth_df["category"] == "encoding"]
-    if st_df.empty or hist_df.empty:
-        return
-
-    has_enc = not enc_df.empty
-    ncols = 3 if has_enc else 2
-    ratios = [1.5, 0.9, 1.1] if has_enc else [1.4, 1.0]
-    fig, axes = plt.subplots(1, ncols, figsize=(18 if has_enc else 14, 5.5), gridspec_kw={"width_ratios": ratios})
-
-    stypes = list(SECRET_PATTERNS.keys())
-    st_labels = [SECRET_TYPE_LABELS.get(s, s) for s in stypes]
-    _plot_recall_panel(axes[0], st_df, stypes, st_labels, "(A) Recall by Secret Type\n(95% Wilson CI)")
-    axes[0].set_ylabel("Recall (Detection Rate)")
-
-    states = ["head_present", "history_only"]
-    state_labels = ["Present at HEAD", "History-Only\n(Deleted)"]
-    _plot_recall_panel(axes[1], hist_df, states, state_labels, "(B) Recall by Git Lifecycle\n(95% Wilson CI)")
-    hist_p = paired_tests.get("mcnemar_tests", {}).get("by_history_state", {}).get("history_only", {}).get("p_value", 1.0)
-    axes[1].text(0.5, 0.90, f"History-Only McNemar: p={hist_p:.4f}",
-                 transform=axes[1].transAxes, ha="center", fontsize=8.5, weight="bold", color="#d95f02")
-
-    if has_enc:
-        encs = ["plain", *ENCODINGS]
-        enc_labels = [ENCODING_LABELS.get(e, e) for e in encs]
-        _plot_recall_panel(axes[2], enc_df, encs, enc_labels, "(C) Recall by Encoding\n(95% Wilson CI)")
-
-    plt.suptitle("Stratified Detection Recall Diagnostics (Recall-Only Breakdown)", weight="bold", y=1.03)
-    plt.tight_layout()
-    _save("recall_stratification")
-
-
-# ==============================================================================
-# 5. Paired Differences & Effect Size Diagnostics
-# ==============================================================================
-def _is_local_binary_run(meta: Optional[Dict[str, Any]]) -> bool:
-    """True when benchmark_runs.json was recorded with the local-binary fallback (psutil RSS)."""
-    images = (meta or {}).get("images", {})
-    return any(
+def _memory_labels(runs_data: Optional[Dict[str, Any]]) -> Tuple[str, str]:
+    """Returns (axis_label, footnote_label) matching the actual memory backend used."""
+    images = (runs_data or {}).get("meta", {}).get("images", {})
+    is_local = any(
         str(info.get("digest", "")).startswith("local-binary:")
         for info in images.values()
         if isinstance(info, dict)
     )
+    if is_local:
+        return "Peak RSS Memory (MB)", "Peak process RSS (MB)"
+    return "Peak Memory — cgroup incl. cache (MB)", "Peak container cgroup RAM (MB)"
 
 
-def plot_paired_differences(df: pd.DataFrame, paired_tests: Dict[str, Any], meta: Optional[Dict[str, Any]] = None):
-    synth = df[df["tier"] != "real"].copy()
-    if synth.empty:
+# ==============================================================================
+# 1. Warm-up Convergence & Cache Settling Analysis (Normalized per Repo)
+# ==============================================================================
+def plot_warmup_convergence(runs_data: Dict[str, Any], output_dir: Optional[Path] = None) -> None:
+    """Plots per-repo normalized execution time (Run_i / steady-state median) with Median + IQR."""
+    df_runs = _filter_timing_runs(runs_data, include_warmup=True)
+    if df_runs.empty or "execution_time_sec" not in df_runs.columns or "scanner" not in df_runs.columns:
         return
-    synth["tier"] = synth["tier"].astype(int)
-    counts = _synth_counts(df)
 
-    pivot = synth.pivot(index=["repo", "tier"], columns="scanner").reset_index()
-    mem_label = "Δ Peak RSS Memory (MB)" if _is_local_binary_run(meta) else "Δ Peak cgroup Memory (MB)"
+    scanners = ["gitleaks", "trufflehog"]
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharex=True)
 
-    panels = [
-        ("net_time_median_s", "net_time_s", "Δ Net Scan Time (s)\n(TruffleHog - Gitleaks)"),
-        ("peak_ram_median_mb", "peak_ram_mb", f"{mem_label}\n(TruffleHog - Gitleaks)"),
-        ("f2", "f2", "Δ F2-Score (Recall Focus)\n(TruffleHog - Gitleaks)"),
-    ]
-
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-    overall_tests = paired_tests.get("synthetic_paired_metrics_overall", {})
-    rng = np.random.default_rng(SHUFFLE_SEED)
-
-    for idx, (col, key, label) in enumerate(panels):
+    for idx, sc in enumerate(scanners):
         ax = axes[idx]
-        sub = pivot[[("tier", ""), (col, "gitleaks"), (col, "trufflehog")]].dropna()
-        diffs = (sub[(col, "trufflehog")] - sub[(col, "gitleaks")]).to_numpy()
-        tiers = sub[("tier", "")].to_numpy(dtype=int)
+        style = SC_STYLES[sc]
+        sc_df = df_runs[df_runs["scanner"] == sc].copy()
 
-        ax.axhline(0.0, color="gray", linestyle="--", linewidth=1.2, alpha=0.8)
-        # Box and per-repository points share x = 0 (seaborn's y-only boxplot and the
-        # categorical stripplot used to land on different x slots, leaving the points
-        # detached from the box and under the legend). Jitter is seeded for reproducibility.
-        ax.boxplot(diffs, positions=[0], widths=0.35, showfliers=False, patch_artist=True,
-                   boxprops={"facecolor": "#e0e0e0", "edgecolor": "#555555"},
-                   medianprops={"color": "#333333", "linewidth": 1.6},
-                   whiskerprops={"color": "#555555"}, capprops={"color": "#555555"})
-        tier_levels = sorted(set(int(t) for t in tiers))
-        cmap = plt.get_cmap("viridis", max(len(tier_levels), 1))
-        jitter = rng.uniform(-0.12, 0.12, len(diffs))
-        for t_idx, t_val in enumerate(tier_levels):
-            sel = tiers == t_val
-            ax.scatter(jitter[sel], diffs[sel], color=cmap(t_idx), s=40, alpha=0.85,
-                       edgecolors="none", zorder=3, label=f"{t_val} commits")
+        # Normalize each repo by its own steady-state median (Runs > 0) so heterogeneous
+        # repo sizes (50 commits vs 5,173 commits / WrongSecrets) are commensurable.
+        steady_meds = (
+            sc_df[sc_df["run_index"] > 0]
+            .groupby("repo_name")["execution_time_sec"]
+            .median()
+            .rename("steady_median")
+        )
+        sc_df = sc_df.merge(steady_meds, on="repo_name", how="inner")
+        sc_df["norm_time"] = sc_df["execution_time_sec"] / np.maximum(sc_df["steady_median"], 1e-6)
 
-        stat = overall_tests.get(key, {})
-        hl = stat.get("hodges_lehmann", float(np.median(diffs)))
-        hl_lo = stat.get("hl_ci95_low", hl)
-        hl_hi = stat.get("hl_ci95_high", hl)
+        repos = sorted(sc_df["repo_name"].unique())
+        run_indices = sorted(sc_df["run_index"].unique())
 
-        ax.errorbar(0.35, hl, yerr=[[max(hl - hl_lo, 0)], [max(hl_hi - hl, 0)]],
-                    fmt="D", color="#b2182b", markersize=9, capsize=5, elinewidth=2.5,
-                    label=f"Hodges-Lehmann\n{hl:.2f} [{hl_lo:.2f}, {hl_hi:.2f}]")
+        for repo in repos:
+            repo_runs = sc_df[sc_df["repo_name"] == repo].sort_values("run_index")
+            if len(repo_runs) == len(run_indices):
+                ax.plot(
+                    repo_runs["run_index"],
+                    repo_runs["norm_time"],
+                    color=style["color"],
+                    alpha=0.18,
+                    linewidth=1.1,
+                    zorder=2,
+                )
 
-        p_adj = stat.get("wilcoxon_p_adjusted", 1.0)
-        r_bi = stat.get("rank_biserial_r", 0.0)
-        stars = p_to_stars(p_adj)
+        meds, q25s, q75s = [], [], []
+        for ri in run_indices:
+            vals = sc_df[sc_df["run_index"] == ri]["norm_time"].to_numpy()
+            if vals.size:
+                p25, p50, p75 = np.percentile(vals, [25, 50, 75])
+            else:
+                p25, p50, p75 = 1.0, 1.0, 1.0
+            q25s.append(float(p25))
+            meds.append(float(p50))
+            q75s.append(float(p75))
 
-        ax.set_title(label, weight="bold", fontsize=11, pad=12)
-        ax.set_ylabel(label)
-        ax.set_xticks([])
-        ax.set_xlim(-0.45, 1.0)
-        p_txt = "< 0.0001" if p_adj < 0.0001 else f"= {p_adj:.4f}"
-        ax.annotate(f"Wilcoxon padj {p_txt} ({stars})\nRank-Biserial r: {r_bi:.2f}",
-                    xy=(0.5, 0.04), xycoords="axes fraction", ha="center",
-                    fontsize=9, weight="bold", bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="gray", alpha=0.8))
+        meds_arr = np.array(meds)
+        q25_arr = np.array(q25s)
+        q75_arr = np.array(q75s)
+        yerr = np.vstack([np.maximum(meds_arr - q25_arr, 0.0), np.maximum(q75_arr - meds_arr, 0.0)])
 
-        ax.legend(loc="center right", fontsize=8.5)
+        ax.axhline(1.0, color="#666666", linestyle=":", linewidth=1.2, zorder=3, label="Steady-State Baseline (1.00x)")
+        ax.plot(
+            run_indices,
+            meds_arr,
+            color=style["color"],
+            linewidth=2.6,
+            marker=style["marker"],
+            markersize=6.5,
+            label="Ensemble Median",
+            zorder=5,
+        )
+        ax.fill_between(
+            run_indices,
+            q25_arr,
+            q75_arr,
+            color=style["color"],
+            alpha=0.22,
+            label="IQR (25th–75th %ile)",
+            zorder=4,
+        )
+        ax.errorbar(
+            run_indices,
+            meds_arr,
+            yerr=yerr,
+            fmt="none",
+            ecolor=style["color"],
+            elinewidth=1.5,
+            capsize=4.5,
+            capthick=1.3,
+            zorder=6,
+        )
+
+        ax.axvline(0.5, color=COLOR_BUDGET_LINE, linestyle="--", linewidth=1.5, alpha=0.85, label="Transient Cut-off")
+        ax.axvspan(-0.35, 0.5, color="#e74c3c", alpha=0.07, zorder=1)
+        ax.axvspan(0.5, 5.35, color="#27ae60", alpha=0.06, zorder=1)
+
+        cold_med = meds_arr[0] if len(meds_arr) > 0 else 1.0
+        cold_q25 = q25_arr[0] if len(q25_arr) > 0 else 1.0
+        cold_q75 = q75_arr[0] if len(q75_arr) > 0 else 1.0
+        overhead_pct = (cold_med - 1.0) * 100.0
+
+        badge_text = (
+            f"Run 0 Median: {cold_med:.3f}x\n"
+            f"Run 0 IQR: [{cold_q25:.3f}x, {cold_q75:.3f}x]\n"
+            f"Median Cold Overhead: {overhead_pct:+.1f}%"
+        )
+        ax.text(
+            0.96,
+            0.94,
+            badge_text,
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            fontsize=8.8,
+            weight="bold",
+            bbox=dict(boxstyle="round,pad=0.4", fc="white", ec=style["color"], alpha=0.92),
+            zorder=10,
+        )
+
+        ax.text(
+            0.08,
+            0.05,
+            "Cold Transient\n(Iteration 0)",
+            transform=ax.transAxes,
+            ha="left",
+            va="bottom",
+            fontsize=8.5,
+            style="italic",
+            color="#c0392b",
+            weight="bold",
+        )
+        ax.text(
+            0.70,
+            0.05,
+            "Stationary Steady-State\n(Iterations 1–5)",
+            transform=ax.transAxes,
+            ha="center",
+            va="bottom",
+            fontsize=8.5,
+            style="italic",
+            color="#27ae60",
+            weight="bold",
+        )
+
+        min_ghost = float(sc_df["norm_time"].min()) if not sc_df.empty else 0.8
+        max_ghost = float(sc_df["norm_time"].max()) if not sc_df.empty else 1.2
+        ax.set_ylim(max(0.0, min(0.75, min_ghost * 0.90)), max(1.35, max_ghost * 1.15))
+        ax.set_xticks(run_indices)
+        ax.set_xticklabels(["0 (Cold)" if ri == 0 else str(ri) for ri in run_indices])
+        ax.set_xlabel("Benchmark Iteration (Run Index)")
+        ax.set_ylabel("Normalized Duration (Run / Repo Steady-State Median)")
+        ax.set_title(f"({chr(65 + idx)}) {style['label']} Normalized Warm-up Dynamics", weight="bold")
+        ax.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
         sns.despine(ax=ax)
 
+    n_repos_total = df_runs["repo_name"].nunique()
     fig.text(
-        0.5, 0.01,
-        f"Paired differences Δ = TruffleHog - Gitleaks over N={counts['n_repos']} synthetic repositories. Diamonds = Hodges-Lehmann median difference with 95% bootstrap CI.",
-        ha="center", fontsize=8.5, style="italic",
+        0.5,
+        0.01,
+        f"Note: Each trajectory represents one of N={n_repos_total} repositories normalized by its steady-state median (Runs 1–5); solid line = ensemble median; ribbon & bars = IQR.",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
     )
-    plt.suptitle("Paired Difference & Non-Parametric Effect Size Diagnostics", weight="bold", y=1.03)
+    plt.suptitle("Transient Warm-up & Cache Settling Analysis (Normalized Cold vs. Steady-State)", weight="bold", y=1.02)
     plt.tight_layout()
-    _save("paired_differences")
+    _save("warmup_convergence", output_dir)
 
 
 # ==============================================================================
-# 6. Peak Memory Consumption Distribution (Docker cgroup incl. page cache)
+# 2. Empirical Cumulative Distribution Function (eCDF, descriptive only)
 # ==============================================================================
-def plot_memory_footprint(df: pd.DataFrame, meta: Optional[Dict] = None):
-    synth = df[df["tier"] != "real"].copy()
-    real = df[df["tier"] == "real"].copy()
-    if synth.empty:
+def plot_empirical_cdf(runs_data: Dict[str, Any], df_summary: pd.DataFrame, output_dir: Optional[Path] = None) -> None:
+    """Generates non-parametric eCDFs of Latency and Peak Memory with P50, P95, P99 markers."""
+    measured_runs = _filter_timing_runs(runs_data, include_warmup=False)
+    if (
+        measured_runs.empty
+        or df_summary.empty
+        or "execution_time_sec" not in measured_runs.columns
+        or "scanner" not in measured_runs.columns
+        or "peak_ram_median_mb" not in df_summary.columns
+    ):
         return
-    synth["tier"] = synth["tier"].astype(int)
 
-    is_local = _is_local_binary_run(meta)
-    mem_ylabel = "Peak RSS Memory (MB)" if is_local else "Peak Memory — cgroup incl. page cache (MB)"
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
+    scanners = ["gitleaks", "trufflehog"]
 
-    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(14, 5.5), gridspec_kw={"width_ratios": [1.4, 1.0]})
+    p50_marker = mlines.Line2D([], [], color="#555555", marker="o", linestyle="None", markersize=6.5, label=r"$P_{50}$ (Median)")
+    p95_marker = mlines.Line2D([], [], color="#555555", marker="s", linestyle="None", markersize=6.5, label=r"$P_{95}$ (95th %ile)")
+    p99_marker = mlines.Line2D([], [], color="#555555", marker="^", linestyle="None", markersize=6.5, label=r"$P_{99}$ (99th %ile)")
 
-    sns.boxplot(data=synth, x="tier", y="peak_ram_median_mb", hue="scanner",
-                palette=PALETTE, ax=ax_left, width=0.55, showfliers=False)
-    sns.stripplot(data=synth, x="tier", y="peak_ram_median_mb", hue="scanner",
-                  palette=PALETTE, dodge=True, jitter=0.15, size=6, alpha=0.7, ax=ax_left)
+    # Panel (A): Latency eCDF
+    ax_lat = axes[0]
+    lat_data: Dict[str, np.ndarray] = {}
+    lat_lines = {}
+    for sc in scanners:
+        vals = measured_runs[measured_runs["scanner"] == sc]["execution_time_sec"].dropna().to_numpy()
+        lat_data[sc] = np.sort(vals) if len(vals) > 0 else np.array([0.0])
 
-    handles, labels = ax_left.get_legend_handles_labels()
-    ax_left.legend(handles[:2], [l.capitalize() for l in labels[:2]], loc="upper left", title="Scanner")
+    for sc in scanners:
+        style = SC_STYLES[sc]
+        vals = lat_data[sc]
+        n = len(vals)
+        x_step = np.insert(vals, 0, 0.0)
+        y_step = np.insert(np.arange(1, n + 1) / n, 0, 0.0)
 
-    ax_left.set_title("(A) Synthetic Repositories Memory Scaling", weight="bold")
-    ax_left.set_xlabel("Repository Commit Depth")
-    ax_left.set_ylabel(mem_ylabel)
-    sns.despine(ax=ax_left)
+        (step_line,) = ax_lat.step(
+            x_step,
+            y_step,
+            where="post",
+            color=style["color"],
+            linewidth=2.4,
+            label=f"{style['label']} (N={n})",
+        )
+        lat_lines[sc] = step_line
 
-    if not real.empty:
-        scanners = sorted(real["scanner"].unique())
-        repos = sorted(real["repo"].unique())
-        x = np.arange(len(repos))
-        width = 0.35
+        p50, p95, p99 = np.percentile(vals, [50, 95, 99])
+        ax_lat.plot(p50, 0.50, marker="o", color=style["color"], markersize=7, zorder=8)
+        ax_lat.plot(p95, 0.95, marker="s", color=style["color"], markersize=7, zorder=8)
+        ax_lat.plot(p99, 0.99, marker="^", color=style["color"], markersize=7, zorder=8)
 
-        for s_idx, sc in enumerate(scanners):
-            sub = real[real["scanner"] == sc].set_index("repo")
-            vals = [sub.loc[r]["peak_ram_median_mb"] if r in sub.index else 0.0 for r in repos]
-            pos = x + (s_idx - 0.5) * width
-            ax_right.bar(pos, vals, width, label=sc.capitalize(), color=PALETTE.get(sc), alpha=0.9)
-            for p, v in zip(pos, vals):
-                ax_right.annotate(f"{v:.1f}", (p, v), xytext=(0, 5), textcoords="offset points",
-                                  ha="center", fontsize=8.5, weight="bold")
+    for p_val, ls in [(0.50, ":"), (0.95, "--"), (0.99, "-.")]:
+        ax_lat.axhline(p_val, color="#777777", linestyle=ls, linewidth=0.9, alpha=0.7)
 
-        ax_right.set_xticks(x)
-        ax_right.set_xticklabels(repos, rotation=15, ha="right")
-        ax_right.set_title("(B) Real-World Repositories Memory Footprint", weight="bold")
-        ax_right.set_ylabel(mem_ylabel)
-        ax_right.legend(loc="upper left", title="Scanner")
-        sns.despine(ax=ax_right)
-
-    fig.text(
-        0.5, 0.01,
-        "Note: Peak memory median per repo/scanner pair over dedicated monitored runs (process RSS via psutil in local-binary mode, or Docker cgroup).",
-        ha="center", fontsize=8.5, style="italic",
+    git_p = np.percentile(lat_data["gitleaks"], [50, 95, 99])
+    truff_p = np.percentile(lat_data["trufflehog"], [50, 95, 99])
+    stats_box = (
+        f"Gitleaks:   P50={git_p[0]:.2f}s, P95={git_p[1]:.2f}s, P99={git_p[2]:.2f}s\n"
+        f"TruffleHog: P50={truff_p[0]:.2f}s, P95={truff_p[1]:.2f}s, P99={truff_p[2]:.2f}s"
     )
-    plt.suptitle("Peak Memory Consumption Distribution", weight="bold", y=1.03)
+    ax_lat.text(
+        0.96,
+        0.18,
+        stats_box,
+        transform=ax_lat.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=8.5,
+        bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="gray", alpha=0.9),
+    )
+
+    ax_lat.legend(
+        handles=[lat_lines["gitleaks"], lat_lines["trufflehog"], p50_marker, p95_marker, p99_marker],
+        loc="upper left",
+        framealpha=0.92,
+        fontsize=8.5,
+    )
+    ax_lat.set_title("(A) Execution Time Empirical CDF (Latency)", weight="bold")
+    ax_lat.set_xlabel("Execution Duration (s)")
+    ax_lat.set_ylabel(r"Empirical Cumulative Probability $P(X \leq x)$")
+    ax_lat.set_ylim(-0.02, 1.05)
+    sns.despine(ax=ax_lat)
+
+    # Panel (B): Peak Memory eCDF
+    ax_mem = axes[1]
+    mem_data: Dict[str, np.ndarray] = {}
+    mem_lines = {}
+    for sc in scanners:
+        vals = df_summary[df_summary["scanner"] == sc]["peak_ram_median_mb"].dropna().to_numpy()
+        mem_data[sc] = np.sort(vals) if len(vals) > 0 else np.array([0.0])
+
+    for sc in scanners:
+        style = SC_STYLES[sc]
+        vals = mem_data[sc]
+        n = len(vals)
+        x_step = np.insert(vals, 0, 0.0)
+        y_step = np.insert(np.arange(1, n + 1) / n, 0, 0.0)
+
+        (step_line,) = ax_mem.step(
+            x_step,
+            y_step,
+            where="post",
+            color=style["color"],
+            linewidth=2.4,
+            label=f"{style['label']} (N={n})",
+        )
+        mem_lines[sc] = step_line
+
+        p50, p95, p99 = np.percentile(vals, [50, 95, 99])
+        ax_mem.plot(p50, 0.50, marker="o", color=style["color"], markersize=7, zorder=8)
+        ax_mem.plot(p95, 0.95, marker="s", color=style["color"], markersize=7, zorder=8)
+        ax_mem.plot(p99, 0.99, marker="^", color=style["color"], markersize=7, zorder=8)
+
+    for p_val, ls in [(0.50, ":"), (0.95, "--"), (0.99, "-.")]:
+        ax_mem.axhline(p_val, color="#777777", linestyle=ls, linewidth=0.9, alpha=0.7)
+
+    git_pm = np.percentile(mem_data["gitleaks"], [50, 95, 99])
+    truff_pm = np.percentile(mem_data["trufflehog"], [50, 95, 99])
+    stats_box_m = (
+        f"Gitleaks:   P50={git_pm[0]:.1f}MB, P95={git_pm[1]:.1f}MB, P99={git_pm[2]:.1f}MB\n"
+        f"TruffleHog: P50={truff_pm[0]:.1f}MB, P95={truff_pm[1]:.1f}MB, P99={truff_pm[2]:.1f}MB"
+    )
+    ax_mem.text(
+        0.96,
+        0.18,
+        stats_box_m,
+        transform=ax_mem.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=8.5,
+        bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="gray", alpha=0.9),
+    )
+
+    mem_axis_label, _ = _memory_labels(runs_data)
+    ax_mem.legend(
+        handles=[mem_lines["gitleaks"], mem_lines["trufflehog"], p50_marker, p95_marker, p99_marker],
+        loc="upper left",
+        framealpha=0.92,
+        fontsize=8.5,
+    )
+    ax_mem.set_title("(B) Peak Memory Empirical CDF (RAM Footprint)", weight="bold")
+    ax_mem.set_xlabel(mem_axis_label)
+    ax_mem.set_ylabel(r"Empirical Cumulative Probability $P(X \leq x)$")
+    ax_mem.set_ylim(-0.02, 1.05)
+    sns.despine(ax=ax_mem)
+
+    n_lat = len(lat_data["gitleaks"])
+    n_mem = len(mem_data["gitleaks"])
+    fig.text(
+        0.5,
+        0.01,
+        f"Descriptive eCDFs across all benchmark targets (Latency: N={n_lat} measured runs per scanner; Memory: N={n_mem} repo medians). Markers denote P50, P95, and P99 percentiles.",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
+    )
+    plt.suptitle("Empirical CDF Distributions of Execution Latency and Peak Memory", weight="bold", y=1.02)
     plt.tight_layout()
-    _save("memory_footprint")
+    _save("empirical_cdf", output_dir)
 
 
 # ==============================================================================
-# 7. CI/CD Overhead Sensitivity Analysis
+# 3. Throughput vs Memory Dual-Axis Frontier (Median + IQR)
 # ==============================================================================
-def plot_cicd_overhead(df: pd.DataFrame):
-    synth = df[df["tier"] != "real"].copy()
+def plot_trade_off_frontier(
+    df_summary: pd.DataFrame,
+    runs_data: Optional[Dict[str, Any]] = None,
+    output_dir: Optional[Path] = None,
+) -> None:
+    """Plots dual-axis operating frontiers (Throughput vs RAM) using Median + IQR across seeds."""
+    if df_summary.empty or "tier" not in df_summary.columns or "scanner" not in df_summary.columns:
+        return
+
+    synth = df_summary[df_summary["tier"] != "real"].copy()
     if synth.empty:
         return
     synth["tier"] = synth["tier"].astype(int)
     tiers = sorted(synth["tier"].unique())
-    counts = _synth_counts(df)
+    if not tiers:
+        return
 
-    baselines_sec = [60.0, 120.0, 300.0]
-    baseline_labels = ["60s Pipeline (Fast CI)", "120s Pipeline (Standard CI)", "300s Pipeline (Heavy CI)"]
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
+    scanners = ["gitleaks", "trufflehog"]
+    mem_axis_label, mem_note_label = _memory_labels(runs_data)
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True)
+    for idx, sc in enumerate(scanners):
+        ax1 = axes[idx]
+        ax2 = ax1.twinx()
+        sub = synth[synth["scanner"] == sc]
 
-    for idx, (b_sec, b_label) in enumerate(zip(baselines_sec, baseline_labels)):
-        ax = axes[idx]
-        for sc, style in SC_STYLES.items():
-            sub = synth[synth["scanner"] == sc]
-            overheads = (sub["raw_time_median_s"] / b_sec) * 100.0
+        tput_meds, tput_q25, tput_q75 = [], [], []
+        ram_meds, ram_q25, ram_q75 = [], [], []
 
-            meds = [overheads[sub["tier"] == t].median() for t in tiers]
-            q25 = [overheads[sub["tier"] == t].quantile(0.25) for t in tiers]
-            q75 = [overheads[sub["tier"] == t].quantile(0.75) for t in tiers]
+        for t in tiers:
+            t_sub = sub[sub["tier"] == t]
+            t_vals = t_sub["throughput_median_cps"].dropna().to_numpy()
+            if t_vals.size:
+                q25, med, q75 = np.percentile(t_vals, [25, 50, 75])
+            else:
+                q25, med, q75 = 0.0, 0.0, 0.0
+            tput_q25.append(float(q25))
+            tput_meds.append(float(med))
+            tput_q75.append(float(q75))
 
-            ax.plot(tiers, meds, color=style["color"], marker=style["marker"],
-                    linestyle=style["linestyle"], linewidth=2.0, markersize=6, label=style["label"])
-            ax.fill_between(tiers, q25, q75, color=style["color"], alpha=0.18)
+            r_vals = t_sub["peak_ram_median_mb"].dropna().to_numpy()
+            if r_vals.size:
+                rq25, rmed, rq75 = np.percentile(r_vals, [25, 50, 75])
+            else:
+                rq25, rmed, rq75 = 0.0, 0.0, 0.0
+            ram_q25.append(float(rq25))
+            ram_meds.append(float(rmed))
+            ram_q75.append(float(rq75))
 
-        ax.axhline(5.0, color="#d62728", linestyle=":", linewidth=1.5, label="5% DevSecOps Budget")
+        tput_meds_arr = np.array(tput_meds)
+        tput_err = np.vstack([
+            np.maximum(tput_meds_arr - np.array(tput_q25), 0.0),
+            np.maximum(np.array(tput_q75) - tput_meds_arr, 0.0),
+        ])
+        ram_meds_arr = np.array(ram_meds)
+        ram_err = np.vstack([
+            np.maximum(ram_meds_arr - np.array(ram_q25), 0.0),
+            np.maximum(np.array(ram_q75) - ram_meds_arr, 0.0),
+        ])
 
-        ax.set_title(b_label, weight="bold", fontsize=11, pad=10)
-        ax.set_xlabel("Repository Commit Depth")
-        if idx == 0:
-            ax.set_ylabel("Pipeline Latency Overhead (%)")
-        ax.set_xticks(tiers)
-        ax.legend(loc="upper left", fontsize=8.5)
-        sns.despine(ax=ax)
+        line1 = ax1.errorbar(
+            tiers,
+            tput_meds_arr,
+            yerr=tput_err,
+            fmt="-o",
+            color="#1f77b4",
+            linewidth=2.3,
+            markersize=7,
+            capsize=5,
+            capthick=1.6,
+            label="Throughput (commits/s)",
+            zorder=5,
+        )
+        ax1.set_xlabel("Repository Commit Depth")
+        ax1.set_ylabel("Commit Throughput (commits/s)", color="#1f77b4", weight="bold")
+        ax1.tick_params(axis="y", labelcolor="#1f77b4")
+        ax1.set_xticks(tiers)
+
+        line2 = ax2.errorbar(
+            tiers,
+            ram_meds_arr,
+            yerr=ram_err,
+            fmt="--s",
+            color="#d62728",
+            linewidth=2.3,
+            markersize=7,
+            capsize=5,
+            capthick=1.6,
+            label="Peak Memory (MB)",
+            zorder=4,
+        )
+        ax2.set_ylabel(mem_axis_label, color="#d62728", weight="bold")
+        ax2.tick_params(axis="y", labelcolor="#d62728")
+        ax2.grid(False)
+
+        max_tput = float(np.max(tput_q75)) if len(tput_q75) > 0 else 100.0
+        max_ram = float(np.max(ram_q75)) if len(ram_q75) > 0 else 100.0
+        ax1.set_ylim(0, max(10.0, max_tput * 1.32))
+        ax2.set_ylim(0, max(10.0, max_ram * 1.38))
+
+        if 500 in tiers:
+            knee_t = 500
+            knee_idx = tiers.index(knee_t)
+            knee_y = tput_meds_arr[knee_idx]
+            knee_ram = ram_meds_arr[knee_idx]
+            if sc == "gitleaks":
+                ax1.annotate(
+                    f"500c Median: {knee_y:.0f} c/s\n(RAM flat ~{knee_ram:.0f} MB)",
+                    xy=(knee_t, knee_y),
+                    xytext=(-80, 28),
+                    textcoords="offset points",
+                    ha="center",
+                    arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.5),
+                    fontsize=8.5,
+                    weight="bold",
+                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.95),
+                    zorder=10,
+                )
+            else:
+                ax1.annotate(
+                    f"500c Median: {knee_y:.0f} c/s\n(RAM flat ~{knee_ram:.0f} MB)",
+                    xy=(knee_t, knee_y),
+                    xytext=(40, -38),
+                    textcoords="offset points",
+                    ha="center",
+                    arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.5),
+                    fontsize=8.5,
+                    weight="bold",
+                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.95),
+                    zorder=10,
+                )
+
+        lines = [line1, line2]
+        labels = [l.get_label() for l in lines]
+        ax1.legend(lines, labels, loc="upper left", fontsize=8.5, framealpha=0.92)
+        ax1.set_title(
+            f"({chr(65 + idx)}) {SC_STYLES[sc]['label']} Frontier (Dual-Axis Scaling)",
+            weight="bold",
+        )
+        sns.despine(ax=ax1, right=False)
 
     fig.text(
-        0.5, 0.01,
-        f"Overhead % = (Scanner Wall-Clock Time / Baseline Pipeline Duration) × 100. Shaded ribbon = IQR over N={counts['n_seeds']} seeds; dotted red = 5% latency budget.",
-        ha="center", fontsize=8.5, style="italic",
+        0.5,
+        0.01,
+        f"Left Axis (Blue): Median commit throughput (commits/s); Right Axis (Red): {mem_note_label}. Error bars denote IQR across N=5 seeds per tier.",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
     )
-    plt.suptitle("DevSecOps CI/CD Latency Overhead Sensitivity Analysis", weight="bold", y=1.03)
+    plt.suptitle("Dual-Axis Operating Frontier: Commit Throughput vs. Peak Memory Footprint", weight="bold", y=1.02)
     plt.tight_layout()
-    _save("cicd_overhead")
+    _save("trade_off_frontier", output_dir)
 
 
 # ==============================================================================
-# Main Plot Pipeline
+# 4. Secret Concordance & Discordance Contingency Matrix
 # ==============================================================================
-def main():
+def plot_secret_concordance(df_disagreement: pd.DataFrame, paired_tests: Dict[str, Any], output_dir: Optional[Path] = None) -> None:
+    """Stacked bar charts showing detection agreement/disagreement breakdown with McNemar test annotations."""
+    if df_disagreement.empty or "dataset" not in df_disagreement.columns or "secret_type" not in df_disagreement.columns:
+        return
+
+    mcnemar_data = paired_tests.get("mcnemar_tests", {})
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6), gridspec_kw={"width_ratios": [1.3, 1.0]})
+
+    colors = {
+        "both": "#2b5c8f",
+        "only_gitleaks": "#4a90e2",
+        "only_trufflehog": "#e67e22",
+        "neither": "#c0392b",
+    }
+    category_labels = ["Both Detected", "Gitleaks Only", "TruffleHog Only", "Missed by Both"]
+
+    # Panel (A): Secret Pattern Category
+    ax_st = axes[0]
+    st_types = list(SECRET_PATTERNS.keys())
+    st_labels = [SECRET_TYPE_LABELS.get(s, s) for s in st_types]
+
+    st_df = df_disagreement[df_disagreement["dataset"] == "synthetic"].copy()
+    st_grouped = st_df.groupby("secret_type")[["both", "only_gitleaks", "only_trufflehog", "neither", "n_secrets"]].sum()
+
+    x = np.arange(len(st_types))
+    bottoms = np.zeros(len(st_types))
+
+    for cat in ["both", "only_gitleaks", "only_trufflehog", "neither"]:
+        counts = np.array([st_grouped.loc[s, cat] if s in st_grouped.index else 0 for s in st_types], dtype=float)
+        totals = np.array([st_grouped.loc[s, "n_secrets"] if s in st_grouped.index else 1 for s in st_types], dtype=float)
+        pcts = (counts / np.maximum(totals, 1)) * 100.0
+
+        bars = ax_st.bar(
+            x,
+            pcts,
+            bottom=bottoms,
+            color=colors[cat],
+            width=0.55,
+            edgecolor="white",
+            linewidth=0.8,
+            label=dict(zip(["both", "only_gitleaks", "only_trufflehog", "neither"], category_labels))[cat],
+        )
+
+        for i, (b, pct) in enumerate(zip(bars, pcts)):
+            if pct >= 7.0:
+                ax_st.text(
+                    b.get_x() + b.get_width() / 2,
+                    bottoms[i] + pct / 2,
+                    f"{pct:.1f}%",
+                    ha="center",
+                    va="center",
+                    color="white",
+                    fontsize=8.5,
+                    weight="bold",
+                )
+        bottoms += pcts
+
+    st_mcnemar = mcnemar_data.get("by_secret_type", {})
+    for i, s in enumerate(st_types):
+        tot = int(st_grouped.loc[s, "n_secrets"]) if s in st_grouped.index else 0
+        entry = st_mcnemar.get(s, {})
+        p_val = entry.get("p_value_adjusted", entry.get("p_value", 1.0))
+        stars = p_to_stars(p_val)
+        p_str = fmt_p_val(p_val)
+        ax_st.text(x[i], 102, f"N={tot}\n{p_str}\n({stars})", ha="center", va="bottom", fontsize=8, weight="bold")
+
+    ax_st.set_xticks(x)
+    ax_st.set_xticklabels(st_labels, fontsize=9.5)
+    ax_st.set_ylabel("Share of Ground-Truth Secrets (%)")
+    ax_st.set_ylim(0, 132)
+    ax_st.set_title("(A) Concordance by Secret Pattern Category (N=1,622)", weight="bold")
+    ax_st.legend(loc="lower right", fontsize=8.5, framealpha=0.92)
+    sns.despine(ax=ax_st)
+
+    # Panel (B): Encoding Scheme
+    ax_enc = axes[1]
+    enc_keys = ["plain", "base64", "hex", "urlencoded"]
+    enc_labels = [ENCODING_LABELS.get(e, e) for e in enc_keys]
+
+    enc_grouped = st_df.groupby("encoding")[["both", "only_gitleaks", "only_trufflehog", "neither", "n_secrets"]].sum()
+    x_enc = np.arange(len(enc_keys))
+    bottoms_enc = np.zeros(len(enc_keys))
+
+    for cat in ["both", "only_gitleaks", "only_trufflehog", "neither"]:
+        counts = np.array([enc_grouped.loc[e, cat] if e in enc_grouped.index else 0 for e in enc_keys], dtype=float)
+        totals = np.array([enc_grouped.loc[e, "n_secrets"] if e in enc_grouped.index else 1 for e in enc_keys], dtype=float)
+        pcts = (counts / np.maximum(totals, 1)) * 100.0
+
+        bars = ax_enc.bar(
+            x_enc,
+            pcts,
+            bottom=bottoms_enc,
+            color=colors[cat],
+            width=0.55,
+            edgecolor="white",
+            linewidth=0.8,
+        )
+
+        for i, (b, pct) in enumerate(zip(bars, pcts)):
+            if pct >= 7.0:
+                ax_enc.text(
+                    b.get_x() + b.get_width() / 2,
+                    bottoms_enc[i] + pct / 2,
+                    f"{pct:.1f}%",
+                    ha="center",
+                    va="center",
+                    color="white",
+                    fontsize=8.5,
+                    weight="bold",
+                )
+        bottoms_enc += pcts
+
+    enc_mcnemar = mcnemar_data.get("by_encoding", {})
+    for i, e in enumerate(enc_keys):
+        tot = int(enc_grouped.loc[e, "n_secrets"]) if e in enc_grouped.index else 0
+        entry = enc_mcnemar.get(e, {})
+        p_val = entry.get("p_value_adjusted", entry.get("p_value", 1.0))
+        stars = p_to_stars(p_val)
+        p_str = fmt_p_val(p_val)
+        ax_enc.text(x_enc[i], 102, f"N={tot}\n{p_str}\n({stars})", ha="center", va="bottom", fontsize=8, weight="bold")
+
+    ax_enc.set_xticks(x_enc)
+    ax_enc.set_xticklabels(enc_labels, fontsize=9.5)
+    ax_enc.set_ylabel("Share of Ground-Truth Secrets (%)")
+    ax_enc.set_ylim(0, 132)
+    ax_enc.set_title("(B) Concordance by Encoding Transformation", weight="bold")
+    sns.despine(ax=ax_enc)
+
+    fig.text(
+        0.5,
+        0.01,
+        "Stacked breakdown: Concordant detections (Navy), Gitleaks-only (Light Blue), TruffleHog-only (Orange), Missed by both (Crimson). Annotations show N and Holm-Bonferroni adjusted McNemar p-values (* p<0.05, ** p<0.01, *** p<0.001).",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
+    )
+    plt.suptitle("Secret Detection Concordance & Discordance Contingency Breakdown", weight="bold", y=1.02)
+    plt.tight_layout()
+    _save("secret_concordance", output_dir)
+
+
+# ==============================================================================
+# 5. Parametric CI/CD Budget Iso-Overhead Contour
+# ==============================================================================
+def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path] = None) -> None:
+    """Plots continuous parametric curves of scanner overhead % vs baseline CI/CD pipeline duration."""
+    if df_summary.empty or "tier" not in df_summary.columns or "scanner" not in df_summary.columns:
+        return
+
+    synth = df_summary[df_summary["tier"] != "real"].copy()
+    if synth.empty:
+        return
+    synth["tier"] = synth["tier"].astype(int)
+    tiers = sorted(synth["tier"].unique())
+    if not tiers:
+        return
+
+    fig, ax = plt.subplots(figsize=(12, 6.5))
+    pipe_durations = np.linspace(30.0, 600.0, 400)
+
+    ax.axhspan(0.0, 5.0, color=COLOR_BUDGET_ZONE, alpha=0.12, label="Permissible Budget Zone (≤ 5% Overhead)", zorder=1)
+    ax.axhline(5.0, color=COLOR_BUDGET_LINE, linestyle=":", linewidth=2.0, label="DevSecOps Latency Budget (5%)", zorder=3)
+
+    git_shades = ["#9ecae1", "#6baed6", "#3182bd", "#08519c"]
+    truff_shades = ["#fdd0a2", "#fdae6b", "#e6550d", "#a63603"]
+
+    max_observed_overhead = 0.0
+    target_tier = 1000 if 1000 in tiers else tiers[-1]
+
+    for t_idx, t in enumerate(tiers):
+        g_sub = synth[(synth["scanner"] == "gitleaks") & (synth["tier"] == t)]
+        g_time = float(g_sub["raw_time_median_s"].median()) if not g_sub.empty else 0.5
+        g_overhead = (g_time / pipe_durations) * 100.0
+        max_observed_overhead = max(max_observed_overhead, float(g_overhead[0]))
+
+        ax.plot(
+            pipe_durations,
+            g_overhead,
+            color=git_shades[t_idx % len(git_shades)],
+            linestyle="-",
+            linewidth=2.2,
+            label=f"Gitleaks ({t} commits, T={g_time:.2f}s)",
+            zorder=6,
+        )
+
+        th_sub = synth[(synth["scanner"] == "trufflehog") & (synth["tier"] == t)]
+        th_time = float(th_sub["raw_time_median_s"].median()) if not th_sub.empty else 1.0
+        th_overhead = (th_time / pipe_durations) * 100.0
+        max_observed_overhead = max(max_observed_overhead, float(th_overhead[0]))
+
+        ax.plot(
+            pipe_durations,
+            th_overhead,
+            color=truff_shades[t_idx % len(truff_shades)],
+            linestyle="--",
+            linewidth=2.2,
+            label=f"TruffleHog ({t} commits, T={th_time:.2f}s)",
+            zorder=5,
+        )
+
+        if t == target_tier:
+            crossing_th = th_time / 0.05
+            ax.plot(crossing_th, 5.0, marker="o", color=truff_shades[t_idx % len(truff_shades)], markersize=8, zorder=10)
+            ax.annotate(
+                f"TruffleHog ({t}c):\nNeeds ≥ {crossing_th:.1f}s pipeline\nfor ≤ 5% budget",
+                xy=(crossing_th, 5.0),
+                xytext=(24, 30),
+                textcoords="offset points",
+                arrowprops=dict(arrowstyle="->", color=truff_shades[t_idx % len(truff_shades)], lw=1.5),
+                fontsize=8.5,
+                weight="bold",
+                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=truff_shades[t_idx % len(truff_shades)], alpha=0.95),
+                zorder=10,
+            )
+
+            crossing_g = g_time / 0.05
+            ax.plot(crossing_g, 5.0, marker="o", color=git_shades[t_idx % len(git_shades)], markersize=8, zorder=10)
+            ax.annotate(
+                f"Gitleaks ({t}c):\nNeeds ≥ {crossing_g:.1f}s pipeline\nfor ≤ 5% budget",
+                xy=(crossing_g, 5.0),
+                xytext=(18, -42),
+                textcoords="offset points",
+                arrowprops=dict(arrowstyle="->", color=git_shades[t_idx % len(git_shades)], lw=1.5),
+                fontsize=8.5,
+                weight="bold",
+                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=git_shades[t_idx % len(git_shades)], alpha=0.95),
+                zorder=10,
+            )
+
+    ax.text(
+        480,
+        1.8,
+        "Acceptable CI/CD Overhead Zone (≤ 5%)",
+        color="#1e7e34",
+        weight="bold",
+        fontsize=10.0,
+        bbox=dict(boxstyle="round,pad=0.3", fc="#e8f5e9", ec="#28a745", alpha=0.9),
+    )
+
+    ax.set_xlim(25, 610)
+    ax.set_ylim(0, max(16.5, max_observed_overhead * 1.30))
+    ax.set_xticks([30, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600])
+    ax.set_xlabel("Baseline Pipeline Duration Before Secret Scan (seconds)")
+    ax.set_ylabel("Pipeline Latency Overhead (%)")
+    ax.set_title("Parametric CI/CD Budget Iso-Overhead Contour Analysis", weight="bold", pad=12)
+
+    leg = ax.legend(
+        loc="upper right",
+        ncol=2,
+        fontsize=8.5,
+        framealpha=0.92,
+        title="Scanner & Commit Depth Profiles",
+        title_fontsize=9,
+    )
+    leg.get_frame().set_linewidth(0.8)
+    sns.despine(ax=ax)
+
+    fig.text(
+        0.5,
+        0.01,
+        "Overhead % = (Scanner Raw Wall-Clock Latency / Baseline Pipeline Duration) × 100. Shaded green band = DevSecOps recommended budget threshold (≤ 5% overhead).",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
+    )
+    plt.tight_layout()
+    _save("cicd_budget_contour", output_dir)
+
+
+# ==============================================================================
+# 6. Formatted Matplotlib Publication Summary Table (reads CIs directly)
+# ==============================================================================
+def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], output_dir: Optional[Path] = None) -> None:
+    """Generates a formatted Matplotlib summary table reading precomputed CIs from pooled_accuracy.csv."""
+    if df_pooled.empty or "dataset" not in df_pooled.columns or "scanner" not in df_pooled.columns:
+        return
+
+    mcnemar_data = paired_tests.get("mcnemar_tests", {})
+
+    fig = plt.figure(figsize=(16.5, 6.5))
+    ax = fig.add_subplot(111)
+    ax.axis("off")
+
+    headers = [
+        "Benchmark Target",
+        "Scanner",
+        "N (GT)",
+        "TP",
+        "FP",
+        "FN",
+        "Precision (95% CI)",
+        "Recall (95% CI)",
+        "F1-Score (95% CI)",
+        "F2-Score (95% CI)",
+        "McNemar Paired Test",
+    ]
+
+    def fmt_int(val: Any) -> str:
+        if pd.isna(val):
+            return "—"
+        return f"{int(val):,}"
+
+    def fmt_stat(val: Any, lo: Any, hi: Any) -> str:
+        if pd.isna(val):
+            return "—"
+        if pd.isna(lo) or pd.isna(hi):
+            return f"{float(val):.3f}"
+        return f"{float(val):.3f}\n[{float(lo):.3f}, {float(hi):.3f}]"
+
+    table_rows = []
+
+    def _append_pair(target_label: str, sub_df: pd.DataFrame, mcnemar_entry: Dict[str, Any]) -> None:
+        p_val = mcnemar_entry.get("p_value_adjusted", mcnemar_entry.get("p_value"))
+        mcnemar_label = f"{fmt_p_val(p_val)} ({p_to_stars(p_val)})"
+        for sc in ["gitleaks", "trufflehog"]:
+            sub = sub_df[sub_df["scanner"] == sc]
+            if sub.empty:
+                continue
+            row = sub.iloc[0]
+            table_rows.append([
+                target_label,
+                sc.capitalize(),
+                fmt_int(row.get("n_ground_truth")),
+                fmt_int(row.get("tp")),
+                fmt_int(row.get("fp")),
+                fmt_int(row.get("fn")),
+                fmt_stat(row.get("precision"), row.get("precision_ci95_low"), row.get("precision_ci95_high")),
+                fmt_stat(row.get("recall"), row.get("recall_ci95_low"), row.get("recall_ci95_high")),
+                fmt_stat(row.get("f1"), row.get("f1_ci95_low"), row.get("f1_ci95_high")),
+                fmt_stat(row.get("f2"), row.get("f2_ci95_low"), row.get("f2_ci95_high")),
+                mcnemar_label if sc == "gitleaks" else "Reference (Baseline)",
+            ])
+
+    _append_pair(
+        "Synthetic: Global Pooled",
+        df_pooled[(df_pooled["dataset"] == "synthetic") & (df_pooled.get("category", "") == "global")],
+        mcnemar_data.get("overall", {}),
+    )
+    _append_pair(
+        "Synthetic: History-Only (Deleted)",
+        df_pooled[(df_pooled["dataset"] == "synthetic") & (df_pooled.get("subset", "") == "history_only")],
+        mcnemar_data.get("by_history_state", {}).get("history_only", {}),
+    )
+    _append_pair(
+        "Synthetic: Head-Present",
+        df_pooled[(df_pooled["dataset"] == "synthetic") & (df_pooled.get("subset", "") == "head_present")],
+        mcnemar_data.get("by_history_state", {}).get("head_present", {}),
+    )
+
+    real_df = df_pooled[df_pooled["dataset"] != "synthetic"]
+    if not real_df.empty:
+        _append_pair("Real: OWASP WrongSecrets", real_df, mcnemar_data.get("real_benchmark", {}))
+
+    final_table_data = [headers] + table_rows
+    col_widths = [0.175, 0.075, 0.055, 0.050, 0.045, 0.045, 0.110, 0.110, 0.110, 0.110, 0.115]
+
+    table = ax.table(
+        cellText=final_table_data,
+        colWidths=col_widths,
+        loc="center",
+        cellLoc="center",
+    )
+    table.auto_set_font_size(False)
+    table.set_fontsize(8.8)
+    table.scale(1.0, 2.05)
+
+    for (row_idx, col_idx), cell in table.get_celld().items():
+        cell.set_edgecolor("#cccccc")
+        cell.set_linewidth(0.7)
+        if row_idx == 0:
+            cell.set_facecolor(NAVY_HEADER)
+            cell.set_text_props(weight="bold", color="white", fontsize=9.0)
+        else:
+            data_row = row_idx - 1
+            cell.set_facecolor("#f8f9fa" if (data_row // 2) % 2 == 0 else "#ffffff")
+            if col_idx == 1:
+                sc_name = table_rows[data_row][1].lower()
+                cell.set_text_props(weight="bold", color=PALETTE.get(sc_name, "#333333"))
+            if col_idx == 0:
+                cell.set_text_props(weight="bold", ha="center")
+
+    plt.title(
+        "Secret Scanner Detection Accuracy & Statistical Significance Summary Table",
+        weight="bold",
+        fontsize=13.5,
+        pad=18,
+    )
+
+    fig.text(
+        0.5,
+        0.03,
+        "Note: Synthetic corpus reports 95% repository-cluster bootstrap CIs (B=10,000; Wilson fallback when zero errors across all clusters).\n"
+        "Single-repo OWASP WrongSecrets reports exploratory 95% Wilson CIs on Precision/Recall and point estimates for F1/F2.\n"
+        "McNemar exact paired test evaluates per-secret discordance (* p < 0.05, ** p < 0.01, *** p < 0.001).",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
+    )
+    plt.tight_layout()
+    _save("accuracy_table", output_dir)
+
+
+# ==============================================================================
+# 7. Log Boxplot with Max Tail Diamond Marker + Non-Parametric CoV Strip
+# ==============================================================================
+def plot_execution_time_distribution(runs_data: Dict[str, Any], output_dir: Optional[Path] = None) -> None:
+    """Plots log-scale execution time boxplots with Max tail markers and within-repo CoV (Median + IQR)."""
+    measured = _filter_timing_runs(runs_data, include_warmup=False)
+    if measured.empty or "execution_time_sec" not in measured.columns or "scanner" not in measured.columns:
+        return
+
+    measured["tier"] = measured["repo_name"].str.extract(r"synthetic_repo_(\d+)_commits")
+    synth = measured.dropna(subset=["tier"]).copy()
+    if synth.empty:
+        return
+    synth["tier"] = synth["tier"].astype(int)
+    tiers = sorted(synth["tier"].unique())
+    if not tiers:
+        return
+
+    fig, (ax_top, ax_bot) = plt.subplots(
+        2, 1, figsize=(12, 8.5), sharex=True, gridspec_kw={"height_ratios": [3.0, 1.25]}
+    )
+
+    scanners = ["gitleaks", "trufflehog"]
+    width = 0.28
+    offsets = {"gitleaks": -0.16, "trufflehog": 0.16}
+
+    box_colors = {
+        "gitleaks": {"face": "#a6c8e0", "edge": COLOR_GITLEAKS, "median": "#1a3b5c"},
+        "trufflehog": {"face": "#f9be9b", "edge": COLOR_TRUFFLEHOG, "median": "#8c3800"},
+    }
+
+    # Top Panel: Log Boxplot + Max Tail Diamond
+    for sc in scanners:
+        sc_data = synth[synth["scanner"] == sc]
+        b_colors = box_colors[sc]
+        box_positions = [t_idx + 1 + offsets[sc] for t_idx in range(len(tiers))]
+        tier_data = [sc_data[sc_data["tier"] == t]["execution_time_sec"].to_numpy() for t in tiers]
+
+        bp = ax_top.boxplot(
+            tier_data,
+            positions=box_positions,
+            widths=width,
+            patch_artist=True,
+            showfliers=False,
+            zorder=4,
+        )
+
+        for patch in bp["boxes"]:
+            patch.set_facecolor(b_colors["face"])
+            patch.set_edgecolor(b_colors["edge"])
+            patch.set_linewidth(1.4)
+            patch.set_alpha(0.85)
+        for median in bp["medians"]:
+            median.set_color(b_colors["median"])
+            median.set_linewidth(2.2)
+        for whisker in bp["whiskers"]:
+            whisker.set_color(b_colors["edge"])
+            whisker.set_linewidth(1.2)
+        for cap in bp["caps"]:
+            cap.set_color(b_colors["edge"])
+            cap.set_linewidth(1.2)
+
+        max_vals = [float(np.max(vals)) if len(vals) > 0 else np.nan for vals in tier_data]
+        ax_top.plot(
+            box_positions,
+            max_vals,
+            marker="D",
+            color=COLOR_MAX_DIAMOND,
+            markersize=7.0,
+            linestyle="None",
+            zorder=15,
+        )
+
+    ax_top.set_yscale("log")
+    ax_top.set_ylabel("Execution Time (s) [Log Scale]", weight="bold")
+    ax_top.set_title(
+        "(A) Execution Time Scaling Distribution (Log-Scale Boxplots & Absolute Max Markers)",
+        weight="bold",
+        pad=10,
+    )
+    ax_top.grid(True, linestyle=":", alpha=0.55, which="both")
+
+    legend_elements = [
+        mpatches.Patch(facecolor=box_colors["gitleaks"]["face"], edgecolor=COLOR_GITLEAKS, label="Gitleaks IQR Box & Median"),
+        mpatches.Patch(facecolor=box_colors["trufflehog"]["face"], edgecolor=COLOR_TRUFFLEHOG, label="TruffleHog IQR Box & Median"),
+        mlines.Line2D([], [], color=COLOR_MAX_DIAMOND, marker="D", linestyle="None", markersize=7, label="Absolute Worst-Case Max"),
+    ]
+    ax_top.legend(handles=legend_elements, loc="upper left", fontsize=8.5, framealpha=0.92)
+    sns.despine(ax=ax_top)
+
+    # Bottom Panel: Seed-Median CoV with IQR Error Bars
+    cov_x = np.arange(1, len(tiers) + 1)
+    all_cov_peaks = []
+
+    for sc in scanners:
+        sc_data = synth[synth["scanner"] == sc]
+        style = SC_STYLES[sc]
+        cov_meds, cov_lo, cov_hi = [], [], []
+
+        for t in tiers:
+            t_data = sc_data[sc_data["tier"] == t]
+            seed_covs = []
+            for _, r_df in t_data.groupby("repo_name"):
+                v = r_df["execution_time_sec"].to_numpy()
+                if len(v) > 1 and np.mean(v) > 0:
+                    seed_covs.append(float(np.std(v, ddof=1) / np.mean(v)))
+
+            if seed_covs:
+                p25, p50, p75 = np.percentile(seed_covs, [25, 50, 75])
+            else:
+                p25, p50, p75 = 0.0, 0.0, 0.0
+
+            cov_meds.append(float(p50))
+            cov_lo.append(max(float(p50 - p25), 0.0))
+            cov_hi.append(max(float(p75 - p50), 0.0))
+            all_cov_peaks.append(float(p75))
+
+        pos = cov_x + offsets[sc]
+        ax_bot.bar(
+            pos,
+            cov_meds,
+            yerr=[cov_lo, cov_hi],
+            width=width,
+            capsize=4.0,
+            color=style["color"],
+            alpha=0.88,
+            label=f"{style['label']} Median CoV (IQR)",
+            edgecolor="white",
+            linewidth=0.8,
+            zorder=4,
+        )
+
+        for p, cm, chi in zip(pos, cov_meds, cov_hi):
+            ax_bot.text(
+                p,
+                cm + chi + 0.006,
+                f"{cm:.3f}",
+                ha="center",
+                va="bottom",
+                fontsize=8,
+                weight="bold",
+                color=style["color"],
+            )
+
+    max_cov_peak = max(all_cov_peaks) if all_cov_peaks else 0.15
+    ax_bot.set_ylim(0, max(0.24, max_cov_peak * 1.35))
+    ax_bot.set_xticks(cov_x)
+    ax_bot.set_xticklabels([f"{t} Commits" for t in tiers])
+    ax_bot.set_xlabel("Repository Commit Depth")
+    ax_bot.set_ylabel(r"CoV ($\sigma / \mu$)", weight="bold")
+    ax_bot.set_title(r"(B) Relative Execution Variability: Within-Repo CoV ($\sigma / \mu$, Median & IQR Across Seeds)", weight="bold")
+    ax_bot.legend(loc="upper left", fontsize=8.5, framealpha=0.92)
+    sns.despine(ax=ax_bot)
+
+    fig.text(
+        0.5,
+        0.01,
+        r"Top: Log-scale execution duration boxplots over N=25 measured runs per tier; diamonds denote worst-case maximum latency. Bottom: Median within-repo CoV across N=5 seeds with IQR error bars.",
+        ha="center",
+        fontsize=8.5,
+        style="italic",
+    )
+    plt.suptitle("Execution Time Dispersion Diagnostics: Log Boxplots with Max-Tail Markers and CoV", weight="bold", y=1.02)
+    plt.tight_layout()
+    _save("execution_time_distribution", output_dir)
+
+
+# ==============================================================================
+# 8. Residual Exposure Heatmap (secrets missed by both default scanners)
+# ==============================================================================
+def plot_risk_exposure_heatmap(df_disagreement: pd.DataFrame, output_dir: Optional[Path] = None) -> None:
+    """Heatmap of synthetic secrets missed by BOTH default scanners ('neither' outcome)."""
+    print("  -> Generating Residual Exposure Heatmap...")
+    required = {"dataset", "secret_type", "encoding", "history_state", "neither"}
+    if df_disagreement.empty or not required.issubset(df_disagreement.columns):
+        print("    [!] Skipping risk_exposure_heatmap: disagreement summary unavailable.")
+        return
+
+    synth = df_disagreement[df_disagreement["dataset"] == "synthetic"]
+    missed = synth[synth["neither"] > 0]
+    if missed.empty:
+        print("    [!] Skipping risk_exposure_heatmap: no secret is missed by both scanners.")
+        return
+
+    states = ["head_present", "history_only"]
+    state_labels = {"head_present": "Present at HEAD", "history_only": "History-only"}
+    encoding_names = {"plain": "Plain", "base64": "Base64-encoded", "hex": "Hex-encoded", "urlencoded": "URL-encoded"}
+
+    grid = (
+        missed.pivot_table(index=["secret_type", "encoding"], columns="history_state", values="neither", aggfunc="sum", fill_value=0)
+        .reindex(columns=states, fill_value=0)
+    )
+    secret_types = sorted({st for st, _ in grid.index})
+    single_type = len(secret_types) == 1
+    row_labels = [
+        encoding_names.get(enc, enc) if single_type else f"{SECRET_TYPE_LABELS.get(st, st)}\n{encoding_names.get(enc, enc)}"
+        for st, enc in grid.index
+    ]
+    total = int(grid.to_numpy().sum())
+    subject = f"{SECRET_TYPE_LABELS.get(secret_types[0], secret_types[0])} secrets" if single_type else "secrets"
+
+    fig, ax = plt.subplots(figsize=(7.5, 1.0 + 1.6 * len(grid)))
+    sns.heatmap(
+        grid,
+        ax=ax,
+        cmap="GnBu",
+        vmin=0,
+        vmax=max(20, int(grid.to_numpy().max())),
+        annot=True,
+        fmt="d",
+        annot_kws={"fontsize": 18, "weight": "bold", "color": NAVY_HEADER},
+        linewidths=2.0,
+        linecolor="white",
+        cbar_kws={"label": "Secrets missed by both (count)"},
+    )
+    ax.set_xticklabels([state_labels[s] for s in states], rotation=0)
+    ax.set_yticklabels(row_labels, rotation=0)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.tick_params(axis="both", length=0)
+    ax.set_title(
+        f"Residual {subject} missed by both scanners\nDefault scanner rules · {total} residual misses",
+        weight="bold",
+        color=NAVY_HEADER,
+        pad=12,
+    )
+    plt.tight_layout()
+    _save("risk_exposure_heatmap", output_dir)
+
+
+# ==============================================================================
+# Entry Point
+# ==============================================================================
+def plot_all(output_dir: Optional[Path] = None) -> None:
+    """Generates all 8 benchmark figures."""
     if not METRICS_SUMMARY_FILE.exists() or not POOLED_ACCURACY_FILE.exists():
         print("[!] Error: Metrics files not found. Run evaluation first.")
         sys.exit(1)
 
+    out_dir = output_dir or FIGURES_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     df_summary = pd.read_csv(METRICS_SUMMARY_FILE)
     df_pooled = pd.read_csv(POOLED_ACCURACY_FILE)
 
-    paired_tests = {}
+    paired_tests: Dict[str, Any] = {}
     if PAIRED_TESTS_FILE.exists():
         with open(PAIRED_TESTS_FILE, "r", encoding="utf-8") as f:
             paired_tests = json.load(f)
 
-    meta = {}
+    runs_data: Dict[str, Any] = {}
     if BENCHMARK_RUNS_FILE.exists():
         with open(BENCHMARK_RUNS_FILE, "r", encoding="utf-8") as f:
             runs_data = json.load(f)
-            if isinstance(runs_data, dict):
-                meta = runs_data.get("meta", {})
+
+    df_disagreement = pd.DataFrame()
+    if DISAGREEMENT_SUMMARY_FILE.exists():
+        df_disagreement = pd.read_csv(DISAGREEMENT_SUMMARY_FILE)
 
     apply_plot_style()
-    print(f"Generating 7 publication-grade legacy figures in '{OLD_FIGURES_DIR}' (PNG + SVG)...")
+    print(f"Generating 8 benchmark figures in '{out_dir}' (PNG + SVG)...")
 
-    plot_execution_time_scaling(df_summary, meta)
-    plot_throughput_comparison(df_summary, paired_tests)
-    plot_accuracy_comparison(df_summary, df_pooled, paired_tests)
-    plot_recall_stratification(df_pooled, paired_tests)
-    plot_paired_differences(df_summary, paired_tests, meta)
-    plot_memory_footprint(df_summary, meta)
-    plot_cicd_overhead(df_summary)
+    plot_warmup_convergence(runs_data, output_dir=out_dir)
+    plot_empirical_cdf(runs_data, df_summary, output_dir=out_dir)
+    plot_trade_off_frontier(df_summary, runs_data=runs_data, output_dir=out_dir)
+    plot_secret_concordance(df_disagreement, paired_tests, output_dir=out_dir)
+    plot_cicd_budget_contour(df_summary, output_dir=out_dir)
+    plot_accuracy_table(df_pooled, paired_tests, output_dir=out_dir)
+    plot_execution_time_distribution(runs_data, output_dir=out_dir)
+    plot_risk_exposure_heatmap(df_disagreement, output_dir=out_dir)
 
-    print(f"\n[OK] All 7 legacy figures generated successfully in '{OLD_FIGURES_DIR}'.\n")
+    print(f"[OK] All 8 figures generated successfully in '{out_dir}'.\n")
 
-    # generate the 7 pecsn diagnostic figures
-    from src.plot_pecsn import plot_all_pecsn
-    plot_all_pecsn()
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate benchmark figures.")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=FIGURES_DIR,
+        help="Directory to save generated figures (default: figures/)",
+    )
+    args = parser.parse_args()
+    plot_all(output_dir=args.output_dir)
 
 
 if __name__ == "__main__":

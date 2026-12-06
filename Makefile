@@ -26,7 +26,7 @@ DATA_DIR     := data
 RESULTS_DIR  := results
 FIGURES_DIR  := figures
 
-.PHONY: all help setup check-docker pull-images data data-benchmarks data-synthetic benchmark evaluate evaluate-pg disagreements plot plot-pecsn test clean clean-all
+.PHONY: all help setup check-docker pull-images data data-benchmarks data-synthetic benchmark evaluate evaluate-pg disagreements plot test clean clean-all
 
 # Default target: executes full end-to-end benchmarking pipeline
 all: check-docker pull-images setup data benchmark evaluate plot
@@ -47,8 +47,7 @@ help:
 	@echo "  make evaluate        - Compute TP, FP, FN, Precision, Recall, and Throughput"
 	@echo "  make disagreements   - Print per-secret disagreement and false-positive tables"
 	@echo "  make evaluate-pg     - Evaluate Gitleaks with custom PostgreSQL URI rule"
-	@echo "  make plot            - Generate all 15 figures (8 primary + 7 legacy in figures/old_fig/)"
-	@echo "  make plot-pecsn      - Generate only the 8 primary figures (7 PECSN + risk heatmap)"
+	@echo "  make plot            - Generate the 8 primary benchmark figures"
 	@echo "  make test            - Run unit and artifact consistency tests"
 	@echo "  make clean           - Remove generated datasets, raw results, and plots"
 	@echo "  make clean-all       - Full reset (cleans outputs and removes .venv)"

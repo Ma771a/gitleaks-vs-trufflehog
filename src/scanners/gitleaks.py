@@ -1,11 +1,10 @@
 import json
 import tempfile
-import uuid
 from pathlib import Path
 from typing import Any, ClassVar, Dict, FrozenSet, List, Optional
 
 from config import CONTAINER_TARGET_MOUNT, DOCKER_IMAGES
-from src.scanners.base import BaseScanner, is_docker_available
+from src.scanners.base import BaseScanner
 
 REPORT_MOUNT = "/gitleaks-output"
 CONFIG_MOUNT = "/gitleaks-config/gitleaks.toml"
@@ -66,32 +65,14 @@ class GitleaksScanner(BaseScanner):
         abs_repo = repo_path.resolve()
         if not abs_repo.exists():
             raise FileNotFoundError(f"Repository path not found: {abs_repo}")
-        use_docker = is_docker_available()
-        local_bin = self.get_local_binary() if not use_docker else None
-        if not use_docker and not local_bin:
-            raise RuntimeError(f"Neither Docker nor local binary available for scanner '{self.name}'.")
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            report_dir = Path(tmpdir)
-            if use_docker:
-                container_name = f"bench_{self.name}_{uuid.uuid4().hex[:8]}"
-                cmd = self.build_command(abs_repo, report_dir, container_name)
-                run = self._run_container(cmd, container_name, monitor_memory=False)
-            else:
-                cmd = [str(local_bin)] + self.local_scanner_args(abs_repo, report_dir)
-                run = self._run_process(cmd, monitor_memory=False)
-
+            run, raw = self._execute_scan(abs_repo, Path(tmpdir), monitor_memory=False)
             if run.status != "SUCCESS":
                 raise RuntimeError(
                     f"{self.name} on {abs_repo.name}: {run.status} (exit {run.exit_code}) "
                     f"stderr: {run.stderr[:300]!r}"
                 )
-
-            report_file = report_dir / "report.json"
-            if report_file.exists():
-                raw = report_file.read_text(encoding="utf-8")
-            else:
-                raw = run.stdout
             return self.parse_findings(raw, abs_repo.name)
 
     def parse_findings(self, raw_output: str, repo_name: str) -> List[Dict[str, Any]]:
@@ -101,7 +82,7 @@ class GitleaksScanner(BaseScanner):
             entries = json.loads(raw_output)
         except json.JSONDecodeError as e:
             raise ValueError(f"gitleaks report is not valid JSON: {e}") from e
-        if not isinstance(entries, list):  # gitleaks may write `null` for no findings
+        if not isinstance(entries, list):
             return []
 
         return [

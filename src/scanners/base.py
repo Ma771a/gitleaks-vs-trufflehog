@@ -69,21 +69,28 @@ class ProcessMemoryMonitor:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
+    def _sample(self, parent: psutil.Process) -> bool:
+        try:
+            mem = parent.memory_info().rss
+            for child in parent.children(recursive=True):
+                try:
+                    mem += child.memory_info().rss
+                except Exception:
+                    pass
+            self.peak_memory_mb = max(self.peak_memory_mb, round(mem / (1024 * 1024), 2))
+            return True
+        except Exception:
+            return False
+
     def _monitor(self) -> None:
         try:
             parent = psutil.Process(self.pid)
         except Exception:
             return
-        while not self._stop.wait(self.POLL_SEC):
-            try:
-                mem = parent.memory_info().rss
-                for child in parent.children(recursive=True):
-                    try:
-                        mem += child.memory_info().rss
-                    except Exception:
-                        pass
-                self.peak_memory_mb = max(self.peak_memory_mb, round(mem / (1024 * 1024), 2))
-            except Exception:
+        while True:
+            if not self._sample(parent):
+                break
+            if self._stop.wait(self.POLL_SEC):
                 break
 
     def start(self) -> None:
@@ -432,19 +439,14 @@ class BaseScanner(abc.ABC):
                 times.append(res.duration_sec)
         return times
 
-    def scan(self, repo_path: Path, monitor_memory: bool = True) -> Dict[str, Any]:
-        repo_name = repo_path.name
-        abs_repo = repo_path.resolve()
-        commits, size_mb = self.get_repo_stats(abs_repo)
-
+    def _execute_scan(
+        self, abs_repo: Path, report_dir: Path, monitor_memory: bool = True
+    ) -> Tuple[RunResult, str]:
+        """Runs the scanner via Docker or local binary and returns (RunResult, raw_output)."""
         container_name = f"bench_{self.name}_{uuid.uuid4().hex[:8]}"
-        report_dir = RAW_RESULTS_DIR / f"_report_{container_name}"
-        report_dir.mkdir(parents=True, exist_ok=True)
-
         use_docker = is_docker_available()
         local_bin = self.get_local_binary() if not use_docker else None
 
-        print(f"[{self.name.upper()}] Scanning '{repo_name}' ({commits} commits, {size_mb} MB)...")
         if use_docker:
             cmd = self.build_command(abs_repo, report_dir, container_name)
             run = self._run_container(cmd, container_name, monitor_memory=monitor_memory)
@@ -458,7 +460,21 @@ class BaseScanner(abc.ABC):
         report_file = report_dir / "report.json"
         if report_file.exists() and report_file.stat().st_size > 0:
             raw = report_file.read_text(encoding="utf-8")
-        shutil.rmtree(report_dir, ignore_errors=True)
+        return run, raw
+
+    def scan(self, repo_path: Path, monitor_memory: bool = True) -> Dict[str, Any]:
+        repo_name = repo_path.name
+        abs_repo = repo_path.resolve()
+        commits, size_mb = self.get_repo_stats(abs_repo)
+
+        report_dir = RAW_RESULTS_DIR / f"_report_{self.name}_{uuid.uuid4().hex[:8]}"
+        report_dir.mkdir(parents=True, exist_ok=True)
+
+        print(f"[{self.name.upper()}] Scanning '{repo_name}' ({commits} commits, {size_mb} MB)...")
+        try:
+            run, raw = self._execute_scan(abs_repo, report_dir, monitor_memory=monitor_memory)
+        finally:
+            shutil.rmtree(report_dir, ignore_errors=True)
 
         raw_file, parsed_file = self._persist(repo_name, raw or run.stderr)
 

@@ -34,12 +34,11 @@ from config import (
 from src.evaluation.metrics import compute_f_beta, compute_precision, compute_recall
 from src.evaluation.stats import (
     bootstrap_ci,
-    bootstrap_f_beta_ci,
-    bootstrap_f_beta_ci_repos,
+    bootstrap_classification_ci_repos,
+    bootstrap_recall_ci_repos,
     hodges_lehmann_paired,
     holm_bonferroni,
     mcnemar_exact,
-    rank_biserial_r,
     wilcoxon_paired,
     wilson_ci,
 )
@@ -107,18 +106,15 @@ def is_value_match(found_val: str, gt_val: str) -> bool:
     if f_clean == gt_clean:
         return True
 
-    # RSA / Private Key matching
     if "BEGIN RSA PRIVATE KEY" in f_clean and "BEGIN RSA PRIVATE KEY" in gt_clean:
         return True
     if "BEGIN OPENSSH PRIVATE KEY" in f_clean and "BEGIN OPENSSH PRIVATE KEY" in gt_clean:
         return True
 
-    # Substring match (>= 8 chars to avoid coincidental fragments)
     if min(len(f_clean), len(gt_clean)) >= 8:
         if (f_clean in gt_clean) or (gt_clean in f_clean):
             return True
 
-    # Base64-decoded equivalence (useful when scanner emits decoded plaintext for a Base64 GT)
     gt_dec = _try_b64_decode(gt_clean)
     if gt_dec and (f_clean == gt_dec or (min(len(f_clean), len(gt_dec)) >= 8 and (f_clean in gt_dec or gt_dec in f_clean))):
         return True
@@ -171,12 +167,11 @@ def match_detail(
     findings: List[Dict[str, Any]],
 ) -> Tuple[Set[int], List[Dict[str, Any]]]:
     """
-    Matches findings to ground truth by normalized path, commit, and secret value
-    (including encoded_value and companion_value so credential pairs don't inflate FPs).
+    Matches findings to ground truth by normalized path, commit, and secret value.
     Returns (set of matched ground-truth indices, list of unmatched false-positive findings).
     """
     matched_gt: Set[int] = set()
-    counted_findings: Set[int] = set()  # true positives, duplicates, and companion-key hits
+    counted_findings: Set[int] = set()
 
     for f_idx, finding in enumerate(findings):
         found_path = normalize_path(finding.get("file_path", ""))
@@ -206,7 +201,7 @@ def match_detail(
             if comp:
                 enc_comp = _encode_companion(comp, gt.get("encoding", "plain"))
                 if is_value_match(found_val, comp) or (enc_comp != comp and is_value_match(found_val, enc_comp)):
-                    any_match = True  # Companion credential (e.g. aws_secret_access_key): don't count as FP
+                    any_match = True
 
         if free_gt is not None:
             matched_gt.add(free_gt)
@@ -229,8 +224,7 @@ def parse_repo_metadata(repo_name: str) -> Tuple[Any, Any]:
 
 
 def is_history_only(gt: Dict[str, Any]) -> bool:
-    """A secret is history-only if it was deleted later or is absent at HEAD. Used for
-    every head/history split so the two subsets are always complementary."""
+    """A secret is history-only if it was deleted later or is absent at HEAD."""
     return bool(gt.get("is_deleted", False) or not gt.get("present_at_head", True))
 
 
@@ -239,8 +233,7 @@ def _safe_round(val: float, digits: int = 4) -> float:
 
 
 def _round_p(p: float) -> float:
-    """Rounds a p-value to 6 decimals, but keeps 3 significant figures below 1e-6
-    so that very small p-values are not stored (and later printed) as 0.0."""
+    """Rounds a p-value to 6 decimals, keeping 3 significant figures below 1e-6."""
     if np.isnan(p):
         return NAN
     if p == 0.0 or p >= 1e-6:
@@ -272,7 +265,6 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
     summary_rows: List[Dict[str, Any]] = []
 
-    # Separate synthetic vs real benchmark outcomes so WrongSecrets never mixes into synthetic_pooled
     synth_detection: Dict[str, Dict[Tuple[str, int], bool]] = {}
     synth_catalog: Dict[Tuple[str, int], Dict[str, Any]] = {}
     synth_repo_counts: Dict[str, List[Tuple[int, int, int]]] = {}
@@ -299,7 +291,6 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             with open(parsed_path, "r", encoding="utf-8") as f:
                 findings = json.load(f)
 
-        # Performance metrics across measured runs
         raw_times = np.array([r["execution_time_sec"] for r in timed], dtype=float)
         raw_med = float(np.median(raw_times))
         raw_q25, raw_q75 = (float(x) for x in np.percentile(raw_times, [25, 75]))
@@ -332,7 +323,6 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
         ram_iqr = ram_q75 - ram_q25
         ram_max = float(np.max(ram_arr))
 
-        # Accuracy classification by repo role
         tier, seed = parse_repo_metadata(repo_name)
         is_synth = tier != "real"
         gt_secrets = ground_truth_by_repo.get(repo_name, [])
@@ -345,7 +335,6 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             fn_val: Any = NAN
             prec, rec, f1, f2 = NAN, NAN, NAN, NAN
         elif is_clean:
-            # True-negative baseline: precision/recall/F-scores are undefined; report FP count directly.
             tp_val = 0
             fp_val = len(findings)
             fn_val = 0
@@ -438,6 +427,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     pooled_rows: List[Dict[str, Any]] = []
     synth_scanners = sorted(synth_detection.keys())
     secret_types = list(SECRET_PATTERNS.keys())
+    synth_repos_list = sorted({k[0] for k in synth_catalog})
 
     subsets_defs = [("global", "synthetic_pooled", lambda k, g: True)]
     for stype in secret_types:
@@ -451,6 +441,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
         sc_map = synth_detection[scanner]
         synth_sub = df_summary[(df_summary["scanner"] == scanner) & (df_summary["tier"] != "real")]
         total_synth_fp = int(synth_sub["fp"].sum()) if not synth_sub.empty else 0
+        cluster_cis = bootstrap_classification_ci_repos(synth_repo_counts.get(scanner, []), seed=SHUFFLE_SEED)
 
         for category, subset_name, predicate in subsets_defs:
             keys = [k for k, g in synth_catalog.items() if predicate(k, g)]
@@ -462,22 +453,30 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             tp = sum(1 for x in outcomes if x)
             fn = n_gt - tp
             r = compute_recall(tp, fn)
-            r_lo, r_hi = wilson_ci(tp, tp + fn)
 
-            # Subsets cannot attribute FPs unambiguously -> recall-only (Precision/F-scores = NaN)
             if category == "global":
                 fp: Any = total_synth_fp
                 p = compute_precision(tp, total_synth_fp)
-                p_lo, p_hi = wilson_ci(tp, tp + total_synth_fp) if (tp + total_synth_fp) > 0 else (NAN, NAN)
+                p_lo, p_hi = cluster_cis["precision"]
+                r_lo, r_hi = cluster_cis["recall"]
                 f1 = compute_f_beta(p, r, beta=1.0)
                 f2 = compute_f_beta(p, r, beta=2.0)
-                f1_lo, f1_hi = bootstrap_f_beta_ci_repos(synth_repo_counts.get(scanner, []), beta=1.0, seed=SHUFFLE_SEED)
-                f2_lo, f2_hi = bootstrap_f_beta_ci_repos(synth_repo_counts.get(scanner, []), beta=2.0, seed=SHUFFLE_SEED)
+                f1_lo, f1_hi = cluster_cis["f1"]
+                f2_lo, f2_hi = cluster_cis["f2"]
             else:
                 fp = NAN
                 p, p_lo, p_hi = NAN, NAN, NAN
                 f1, f1_lo, f1_hi = NAN, NAN, NAN
                 f2, f2_lo, f2_hi = NAN, NAN, NAN
+
+                # Cluster-level (tp, fn) per repository for subset recall CI
+                sub_repo_counts: List[Tuple[int, int]] = []
+                for r_name in synth_repos_list:
+                    r_keys = [k for k in keys if k[0] == r_name]
+                    if r_keys:
+                        r_tp = sum(1 for k in r_keys if sc_map.get(k, False))
+                        sub_repo_counts.append((r_tp, len(r_keys) - r_tp))
+                r_lo, r_hi = bootstrap_recall_ci_repos(sub_repo_counts, seed=SHUFFLE_SEED)
 
             pooled_rows.append({
                 "dataset": "synthetic",
@@ -502,7 +501,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
                 "f2_ci95_high": _safe_round(f2_hi),
             })
 
-    # Real-world labeled benchmarks (e.g. owasp-wrongsecrets), reported separately
+    # Real-world labeled benchmarks (single repository -> Wilson CI on P/R only; no fake Poisson F1/F2 CI)
     real_repos = sorted({k[0] for k in real_catalog})
     for r_repo in real_repos:
         r_keys = [k for k in real_catalog if k[0] == r_repo]
@@ -522,8 +521,6 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
             f2 = compute_f_beta(p, r, beta=2.0)
             p_lo, p_hi = wilson_ci(tp, tp + fp) if (tp + fp) > 0 else (NAN, NAN)
             r_lo, r_hi = wilson_ci(tp, tp + fn)
-            f1_lo, f1_hi = bootstrap_f_beta_ci(outcomes, fp, beta=1.0, seed=SHUFFLE_SEED)
-            f2_lo, f2_hi = bootstrap_f_beta_ci(outcomes, fp, beta=2.0, seed=SHUFFLE_SEED)
 
             pooled_rows.append({
                 "dataset": "real_benchmark",
@@ -541,11 +538,11 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
                 "recall_ci95_low": _safe_round(r_lo),
                 "recall_ci95_high": _safe_round(r_hi),
                 "f1": _safe_round(f1),
-                "f1_ci95_low": _safe_round(f1_lo),
-                "f1_ci95_high": _safe_round(f1_hi),
+                "f1_ci95_low": NAN,
+                "f1_ci95_high": NAN,
                 "f2": _safe_round(f2),
-                "f2_ci95_low": _safe_round(f2_lo),
-                "f2_ci95_high": _safe_round(f2_hi),
+                "f2_ci95_low": NAN,
+                "f2_ci95_high": NAN,
             })
 
     df_pooled = pd.DataFrame(pooled_rows)
@@ -653,52 +650,45 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     if not synth_df.empty and {"gitleaks", "trufflehog"}.issubset(set(synth_df["scanner"].unique())):
         pivot = synth_df.pivot(index="repo", columns="scanner")
 
-        def _pair_stat(diffs: np.ndarray) -> Dict[str, Any]:
-            p_val = wilcoxon_paired(diffs)
+        def _pair_summary(g_vals: np.ndarray, t_vals: np.ndarray, include_ratio: bool, run_test: bool) -> Dict[str, Any]:
+            diffs = t_vals - g_vals
             hl, hl_lo, hl_hi = hodges_lehmann_paired(diffs, seed=SHUFFLE_SEED)
-            r_bi = rank_biserial_r(diffs)
-            return {
+            out: Dict[str, Any] = {
                 "n_pairs": int(np.sum(~np.isnan(diffs))),
-                "wilcoxon_p": _round_p(p_val),
                 "hodges_lehmann": _safe_round(hl),
                 "hl_ci95_low": _safe_round(hl_lo),
                 "hl_ci95_high": _safe_round(hl_hi),
-                "rank_biserial_r": _safe_round(r_bi),
             }
+            if include_ratio:
+                log_ratios = np.log(np.maximum(t_vals, 1e-6) / np.maximum(g_vals, 1e-6))
+                r_hl, r_lo, r_hi = hodges_lehmann_paired(log_ratios, seed=SHUFFLE_SEED)
+                if not np.isnan(r_hl):
+                    out["ratio_hl"] = round(float(np.exp(r_hl)), 4)
+                    out["ratio_ci95_low"] = round(float(np.exp(r_lo)), 4)
+                    out["ratio_ci95_high"] = round(float(np.exp(r_hi)), 4)
+            if run_test:
+                out["wilcoxon_p"] = _round_p(wilcoxon_paired(diffs))
+            return out
 
-        # Scale-invariant log-ratios for time/throughput/RAM; raw diffs for bounded accuracy rates
+        # Single non-redundant Holm-Bonferroni family across 6 distinct metrics (m = 6)
         metric_specs = [
-            ("net_time_median_s", "net_time_s", "diff"),
-            ("raw_time_median_s", "raw_time_s", "diff"),
-            ("throughput_median_cps", "throughput_cps", "diff"),
-            ("peak_ram_median_mb", "peak_ram_mb", "diff"),
-            ("net_time_median_s", "log_ratio_net_time", "log_ratio"),
-            ("raw_time_median_s", "log_ratio_raw_time", "log_ratio"),
-            ("throughput_median_cps", "log_ratio_throughput", "log_ratio"),
-            ("peak_ram_median_mb", "log_ratio_peak_ram", "log_ratio"),
-            ("recall", "recall", "diff"),
-            ("f1", "f1", "diff"),
-            ("f2", "f2", "diff"),
+            ("net_time_median_s", "net_time_s", True),
+            ("throughput_median_cps", "throughput_cps", True),
+            ("peak_ram_median_mb", "peak_ram_mb", True),
+            ("recall", "recall", False),
+            ("f1", "f1", False),
+            ("f2", "f2", False),
         ]
 
         overall_results: Dict[str, Any] = {}
         raw_p_values: List[float] = []
         labels_order: List[str] = []
 
-        for col, label, mode in metric_specs:
+        for col, label, include_ratio in metric_specs:
             sub_pair = pivot[col][["gitleaks", "trufflehog"]].dropna()
             g_vals = sub_pair["gitleaks"].to_numpy(dtype=float)
             t_vals = sub_pair["trufflehog"].to_numpy(dtype=float)
-            if mode == "log_ratio":
-                diffs = np.log(np.maximum(t_vals, 1e-6) / np.maximum(g_vals, 1e-6))
-            else:
-                diffs = t_vals - g_vals
-
-            entry = _pair_stat(diffs)
-            if mode == "log_ratio" and not np.isnan(entry["hodges_lehmann"]):
-                entry["ratio_hl"] = round(float(np.exp(entry["hodges_lehmann"])), 4)
-                entry["ratio_ci95_low"] = round(float(np.exp(entry["hl_ci95_low"])), 4)
-                entry["ratio_ci95_high"] = round(float(np.exp(entry["hl_ci95_high"])), 4)
+            entry = _pair_summary(g_vals, t_vals, include_ratio=include_ratio, run_test=True)
             overall_results[label] = entry
             raw_p_values.append(entry["wilcoxon_p"])
             labels_order.append(label)
@@ -708,15 +698,14 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
         paired_data["synthetic_paired_metrics_overall"] = overall_results
 
-        # Per-tier paired metrics (with Holm-Bonferroni correction across tiers per metric)
+        # Per-tier paired summaries (n=5 -> descriptive Hodges-Lehmann only; no Wilcoxon p-values)
         tier_specs = [
-            ("net_time_median_s", "net_time_s"),
-            ("raw_time_median_s", "raw_time_s"),
-            ("throughput_median_cps", "throughput_cps"),
-            ("peak_ram_median_mb", "peak_ram_mb"),
-            ("recall", "recall"),
-            ("f1", "f1"),
-            ("f2", "f2"),
+            ("net_time_median_s", "net_time_s", True),
+            ("throughput_median_cps", "throughput_cps", True),
+            ("peak_ram_median_mb", "peak_ram_mb", True),
+            ("recall", "recall", False),
+            ("f1", "f1", False),
+            ("f2", "f2", False),
         ]
         present_tiers = [t for t in COMMIT_DEPTH_TIERS if t in synth_df["tier"].values]
         for tier in present_tiers:
@@ -725,17 +714,12 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
                 continue
             tier_pivot = sub_tier.pivot(index="repo", columns="scanner")
             tier_dict: Dict[str, Any] = {}
-            for col, label in tier_specs:
+            for col, label, include_ratio in tier_specs:
                 sub_pair = tier_pivot[col][["gitleaks", "trufflehog"]].dropna()
-                diffs = sub_pair["trufflehog"].to_numpy(dtype=float) - sub_pair["gitleaks"].to_numpy(dtype=float)
-                tier_dict[label] = _pair_stat(diffs)
+                g_vals = sub_pair["gitleaks"].to_numpy(dtype=float)
+                t_vals = sub_pair["trufflehog"].to_numpy(dtype=float)
+                tier_dict[label] = _pair_summary(g_vals, t_vals, include_ratio=include_ratio, run_test=False)
             paired_data["synthetic_paired_metrics_by_tier"][str(tier)] = tier_dict
-
-        for _, label in tier_specs:
-            tier_keys = [str(t) for t in present_tiers if str(t) in paired_data["synthetic_paired_metrics_by_tier"]]
-            p_list = [paired_data["synthetic_paired_metrics_by_tier"][tk][label]["wilcoxon_p"] for tk in tier_keys]
-            for tk, p_adj in zip(tier_keys, holm_bonferroni(p_list)):
-                paired_data["synthetic_paired_metrics_by_tier"][tk][label]["wilcoxon_p_adjusted"] = _round_p(p_adj)
 
         # McNemar Tests (synthetic + separate real_benchmark)
         g_out = synth_detection.get("gitleaks", {})
@@ -743,8 +727,8 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
         common_keys = [k for k in synth_catalog if k in g_out and k in t_out]
 
         def compute_mcnemar(keys: List[Tuple[str, int]], g_src: Dict, t_src: Dict) -> Dict[str, Any]:
-            b = sum(1 for k in keys if g_src[k] and not t_src[k])  # Gitleaks only
-            c = sum(1 for k in keys if t_src[k] and not g_src[k])  # TruffleHog only
+            b = sum(1 for k in keys if g_src[k] and not t_src[k])
+            c = sum(1 for k in keys if t_src[k] and not g_src[k])
             both = sum(1 for k in keys if g_src[k] and t_src[k])
             neither = len(keys) - b - c - both
             return {
@@ -756,24 +740,31 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
                 "p_value": _round_p(mcnemar_exact(b, c)),
             }
 
+        def _adjust_mcnemar_group(group_dict: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+            keys_order = list(group_dict.keys())
+            p_raw = [group_dict[k]["p_value"] for k in keys_order]
+            for k, p_adj in zip(keys_order, holm_bonferroni(p_raw)):
+                group_dict[k]["p_value_adjusted"] = _round_p(p_adj)
+            return group_dict
+
         paired_data["mcnemar_tests"]["overall"] = compute_mcnemar(common_keys, g_out, t_out)
 
         head_keys = [k for k in common_keys if not is_history_only(synth_catalog[k])]
         del_keys = [k for k in common_keys if is_history_only(synth_catalog[k])]
-        paired_data["mcnemar_tests"]["by_history_state"] = {
+        paired_data["mcnemar_tests"]["by_history_state"] = _adjust_mcnemar_group({
             "head_present": compute_mcnemar(head_keys, g_out, t_out),
             "history_only": compute_mcnemar(del_keys, g_out, t_out),
-        }
+        })
 
-        paired_data["mcnemar_tests"]["by_secret_type"] = {
+        paired_data["mcnemar_tests"]["by_secret_type"] = _adjust_mcnemar_group({
             stype: compute_mcnemar([k for k in common_keys if synth_catalog[k].get("secret_type") == stype], g_out, t_out)
             for stype in secret_types
-        }
+        })
 
-        paired_data["mcnemar_tests"]["by_encoding"] = {
+        paired_data["mcnemar_tests"]["by_encoding"] = _adjust_mcnemar_group({
             enc: compute_mcnemar([k for k in common_keys if synth_catalog[k].get("encoding", "plain") == enc], g_out, t_out)
             for enc in ["plain", *ENCODINGS]
-        }
+        })
 
         rg_out = real_detection.get("gitleaks", {})
         rt_out = real_detection.get("trufflehog", {})
@@ -796,7 +787,7 @@ def evaluate() -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
         print(tabulate(df_summary[cols_disp].head(10), headers="keys", tablefmt="grid", showindex=False))
 
     print("\n" + "=" * 100)
-    print("        POOLED ACCURACY (Wilson 95% CIs on Precision/Recall, Cluster-Bootstrap on F1/F2)")
+    print("        POOLED ACCURACY (Repo-Cluster Bootstrap 95% CIs on Synthetic; Wilson CI on Single-Repo Real)")
     print("=" * 100)
     pcols = ["dataset", "scanner", "category", "subset", "n_ground_truth", "tp", "fp", "fn", "precision", "recall", "f1", "f2"]
     if not df_pooled.empty:

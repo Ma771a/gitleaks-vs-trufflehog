@@ -1,5 +1,5 @@
 import math
-from typing import Callable, List, Sequence, Tuple
+from typing import Callable, Dict, List, Sequence, Tuple
 
 import numpy as np
 import scipy.stats as stats
@@ -50,6 +50,121 @@ def _f_beta_array(tp: np.ndarray, fp: np.ndarray, fn: np.ndarray, beta: float) -
     return np.where(f_denom > 0, (1.0 + beta_sq) * (p * r) / f_denom, 0.0)
 
 
+def bootstrap_classification_ci_repos(
+    repo_counts: Sequence[Tuple[int, int, int]],
+    n_boot: int = 10000,
+    alpha: float = 0.05,
+    seed: int = 1234,
+) -> Dict[str, Tuple[float, float]]:
+    """
+    Repository-level cluster bootstrap 95% CIs for Precision, Recall, F1, and F2.
+    Resamples (tp, fp, fn) tuples across repositories to respect intra-repo clustering.
+    When all clusters have zero errors on Precision or Recall (zero inter-cluster variance),
+    falls back to Wilson CI on the pooled total to avoid degenerate zero-width [1.0, 1.0] bounds.
+    """
+    nan_dict = {"precision": NAN_PAIR, "recall": NAN_PAIR, "f1": NAN_PAIR, "f2": NAN_PAIR}
+    arr = np.asarray(repo_counts, dtype=float)
+    n_repos = arr.shape[0]
+    if n_repos == 0:
+        return nan_dict
+
+    tot_tp = int(arr[:, 0].sum())
+    tot_fp = int(arr[:, 1].sum())
+    tot_fn = int(arr[:, 2].sum())
+
+    if n_repos == 1:
+        p = tot_tp / (tot_tp + tot_fp) if (tot_tp + tot_fp) > 0 else float("nan")
+        r = tot_tp / (tot_tp + tot_fn) if (tot_tp + tot_fn) > 0 else float("nan")
+        f1 = float(_f_beta_array(arr[:, 0], arr[:, 1], arr[:, 2], 1.0)[0])
+        f2 = float(_f_beta_array(arr[:, 0], arr[:, 1], arr[:, 2], 2.0)[0])
+        return {
+            "precision": (p, p),
+            "recall": (r, r),
+            "f1": (f1, f1),
+            "f2": (f2, f2),
+        }
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n_repos, size=(n_boot, n_repos))
+    sampled = arr[idx]  # (n_boot, n_repos, 3)
+    tp_b = sampled[:, :, 0].sum(axis=1)
+    fp_b = sampled[:, :, 1].sum(axis=1)
+    fn_b = sampled[:, :, 2].sum(axis=1)
+
+    denom_p = tp_b + fp_b
+    p_boot = np.where(denom_p > 0, tp_b / denom_p, np.nan)
+    denom_r = tp_b + fn_b
+    r_boot = np.where(denom_r > 0, tp_b / denom_r, np.nan)
+    f1_boot = _f_beta_array(tp_b, fp_b, fn_b, 1.0)
+    f2_boot = _f_beta_array(tp_b, fp_b, fn_b, 2.0)
+
+    q_lo, q_hi = 100 * alpha / 2, 100 * (1 - alpha / 2)
+
+    if tot_fp == 0 and tot_tp > 0:
+        p_ci = wilson_ci(tot_tp, tot_tp + tot_fp)
+    elif tot_tp == 0 and tot_fp > 0:
+        p_ci = wilson_ci(0, tot_fp)
+    else:
+        valid_p = p_boot[~np.isnan(p_boot)]
+        p_ci = tuple(float(x) for x in np.percentile(valid_p, [q_lo, q_hi])) if valid_p.size else NAN_PAIR
+
+    if tot_fn == 0 and tot_tp > 0:
+        r_ci = wilson_ci(tot_tp, tot_tp + tot_fn)
+    elif tot_tp == 0 and tot_fn > 0:
+        r_ci = wilson_ci(0, tot_fn)
+    else:
+        valid_r = r_boot[~np.isnan(r_boot)]
+        r_ci = tuple(float(x) for x in np.percentile(valid_r, [q_lo, q_hi])) if valid_r.size else NAN_PAIR
+
+    f1_ci = tuple(float(x) for x in np.percentile(f1_boot, [q_lo, q_hi]))
+    f2_ci = tuple(float(x) for x in np.percentile(f2_boot, [q_lo, q_hi]))
+
+    return {
+        "precision": (p_ci[0], p_ci[1]),
+        "recall": (r_ci[0], r_ci[1]),
+        "f1": (f1_ci[0], f1_ci[1]),
+        "f2": (f2_ci[0], f2_ci[1]),
+    }
+
+
+def bootstrap_recall_ci_repos(
+    repo_tp_fn: Sequence[Tuple[int, int]],
+    n_boot: int = 10000,
+    alpha: float = 0.05,
+    seed: int = 1234,
+) -> Tuple[float, float]:
+    """
+    Repository-level cluster bootstrap 95% CI for subset Recall from (tp, fn) pairs.
+    Falls back to Wilson CI if every repository has 0% or 100% recall.
+    """
+    arr = np.asarray(repo_tp_fn, dtype=float)
+    if arr.size == 0:
+        return NAN_PAIR
+    tot_tp = int(arr[:, 0].sum())
+    tot_fn = int(arr[:, 1].sum())
+    tot_n = tot_tp + tot_fn
+    if tot_n == 0:
+        return NAN_PAIR
+    if arr.shape[0] == 1:
+        r = tot_tp / tot_n
+        return r, r
+    if tot_fn == 0 or tot_tp == 0:
+        return wilson_ci(tot_tp, tot_n)
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, arr.shape[0], size=(n_boot, arr.shape[0]))
+    sampled = arr[idx]
+    tp_b = sampled[:, :, 0].sum(axis=1)
+    fn_b = sampled[:, :, 1].sum(axis=1)
+    denom = tp_b + fn_b
+    r_boot = np.where(denom > 0, tp_b / denom, np.nan)
+    valid = r_boot[~np.isnan(r_boot)]
+    if valid.size == 0:
+        return NAN_PAIR
+    lo, hi = np.percentile(valid, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    return float(lo), float(hi)
+
+
 def bootstrap_f_beta_ci_repos(
     repo_counts: Sequence[Tuple[int, int, int]],
     beta: float = 1.0,
@@ -57,11 +172,11 @@ def bootstrap_f_beta_ci_repos(
     alpha: float = 0.05,
     seed: int = 1234,
 ) -> Tuple[float, float]:
-    """
-    Repository-level cluster bootstrap 95% CI for F_beta.
-    Resamples (tp, fp, fn) tuples across repositories so FP uncertainty is
-    captured alongside TP/FN uncertainty.
-    """
+    """Backward-compatible wrapper around bootstrap_classification_ci_repos for F_beta."""
+    key = "f1" if math.isclose(beta, 1.0) else ("f2" if math.isclose(beta, 2.0) else None)
+    if key is not None:
+        return bootstrap_classification_ci_repos(repo_counts, n_boot=n_boot, alpha=alpha, seed=seed)[key]
+
     arr = np.asarray(repo_counts, dtype=float)
     n_repos = arr.shape[0]
     if n_repos == 0:
@@ -71,38 +186,8 @@ def bootstrap_f_beta_ci_repos(
         return val, val
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, n_repos, size=(n_boot, n_repos))
-    sampled = arr[idx]  # (n_boot, n_repos, 3)
-    tp_boot = sampled[:, :, 0].sum(axis=1)
-    fp_boot = sampled[:, :, 1].sum(axis=1)
-    fn_boot = sampled[:, :, 2].sum(axis=1)
-    f_boot = _f_beta_array(tp_boot, fp_boot, fn_boot, beta)
-    lo, hi = np.percentile(f_boot, [100 * alpha / 2, 100 * (1 - alpha / 2)])
-    return float(lo), float(hi)
-
-
-def bootstrap_f_beta_ci(
-    detection_outcomes: Sequence[bool],
-    fp_count: int,
-    beta: float = 1.0,
-    n_boot: int = 10000,
-    alpha: float = 0.05,
-    seed: int = 1234,
-) -> Tuple[float, float]:
-    """
-    10,000-resample percentile bootstrap 95% CI for F_beta on a single repository.
-    Resamples ground-truth outcomes (TP vs FN) and models FP variation via Poisson(fp_count).
-    """
-    arr = np.asarray(detection_outcomes, dtype=bool)
-    n = arr.size
-    if n == 0:
-        return NAN_PAIR
-    rng = np.random.default_rng(seed)
-    idx = rng.integers(0, n, size=(n_boot, n))
-    tp_boot = np.sum(arr[idx], axis=1).astype(float)
-    fn_boot = float(n) - tp_boot
-    fp_boot = rng.poisson(lam=float(fp_count), size=n_boot).astype(float) if fp_count > 0 else np.zeros(n_boot)
-
-    f_boot = _f_beta_array(tp_boot, fp_boot, fn_boot, beta)
+    sampled = arr[idx]
+    f_boot = _f_beta_array(sampled[:, :, 0].sum(axis=1), sampled[:, :, 1].sum(axis=1), sampled[:, :, 2].sum(axis=1), beta)
     lo, hi = np.percentile(f_boot, [100 * alpha / 2, 100 * (1 - alpha / 2)])
     return float(lo), float(hi)
 
@@ -132,7 +217,7 @@ def hodges_lehmann_paired(
 
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, n, size=(n_boot, n))
-    samples = arr[idx]  # (n_boot, n)
+    samples = arr[idx]
     w_boot = (samples[:, i_idx] + samples[:, j_idx]) / 2.0
     boot_hl = np.median(w_boot, axis=1)
 
@@ -140,35 +225,10 @@ def hodges_lehmann_paired(
     return hl_estimate, float(lo), float(hi)
 
 
-def rank_biserial_r(diffs: Sequence[float]) -> float:
-    """
-    Computes rank-biserial correlation (r) for Wilcoxon signed-rank test.
-    r = (W_+ - W_-) / (W_+ + W_-). Value in [-1.0, 1.0].
-    """
-    arr = np.asarray(diffs, dtype=float)
-    arr = arr[~np.isnan(arr)]
-    non_zero = arr[arr != 0]
-    if non_zero.size == 0:
-        return 0.0
-    ranks = stats.rankdata(np.abs(non_zero))
-    w_pos = np.sum(ranks[non_zero > 0])
-    w_neg = np.sum(ranks[non_zero < 0])
-    total = w_pos + w_neg
-    if total == 0:
-        return 0.0
-    return float((w_pos - w_neg) / total)
-
-
 def wilcoxon_paired(diffs: Sequence[float]) -> float:
     """
     Two-sided Wilcoxon signed-rank test on paired differences.
-
-    Zero differences are dropped (Wilcoxon's convention). With no non-zero
-    difference there is no evidence of a shift and 1.0 is returned. Otherwise the
-    actual p-value is returned even for very small samples: with n non-zero pairs
-    the smallest attainable exact two-sided p is 2 / 2**n (0.0625 for n = 5,
-    0.125 for n = 4), so small-sample p-values are large by construction rather
-    than replaced by a sentinel.
+    Zero differences are dropped (Wilcoxon's convention).
     """
     arr = np.asarray(diffs, dtype=float)
     arr = arr[~np.isnan(arr)]
