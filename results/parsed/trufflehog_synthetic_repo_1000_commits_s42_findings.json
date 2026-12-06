@@ -92,20 +92,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_1000_commits_s42",
-    "file_path": "services/auth.go",
-    "commit_hash": "97157f4106da45f1b2ca02790860e1a4b55f9fcc",
-    "secret_type": "Postgres",
-    "secret_value": "postgres://svc_app:KeHeibvKaOq1l5eT@db.internal.example.com:5432",
-    "line_number": 812
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_1000_commits_s42",
     "file_path": "src/utils/helpers.py",
     "commit_hash": "38d4d6b440ec785f80cc53fdd3e3b70bf07b549b",
     "secret_type": "Github",
     "secret_value": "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",
     "line_number": 895
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_1000_commits_s42",
+    "file_path": "services/auth.go",
+    "commit_hash": "97157f4106da45f1b2ca02790860e1a4b55f9fcc",
+    "secret_type": "Postgres",
+    "secret_value": "postgres://svc_app:KeHeibvKaOq1l5eT@db.internal.example.com:5432",
+    "line_number": 812
   },
   {
     "scanner": "trufflehog",
@@ -200,20 +200,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_1000_commits_s42",
-    "file_path": "deployment/deploy.yaml",
-    "commit_hash": "f39e25fdeeee044af66f9b4ee111facc0b2154a4",
-    "secret_type": "Postgres",
-    "secret_value": "postgres://svc_app:lxQ3NFSsYlmGNHwI@db.internal.example.com:5432",
-    "line_number": 850
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_1000_commits_s42",
     "file_path": "tests/test_service.py",
     "commit_hash": "25005e45140d23c8df984311c402ad111844a221",
     "secret_type": "PrivateKey",
     "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQDMXFC3t/V/vYi4yvl/LI7RkvHBLtPekHZXcFR0xStdbsjbu439\nJ2OVYCfvFMC0lUQPgEwuwq3dzxGs2bfpTmUYyjeVqfyw3OQp0k2W2AsKektYRt1s\noO9GVr1nynZmjfM5+G6WoM8pVqN5kcXSV/glt7ThqREP9XF/d45pQQSWWwIDAQAB\nAoGAWSQvhWP172mSeOD44dNi3OHXGGg/vMaRCGUUQfc7ij7n2IlAT1veIWtXH/+S\na3LsxEI3ePIseyN210oE4fzzNYxd0bVUTJBZnJMBUUbzfqM3mPMbZGmVIvFPymm4\nWUrSJMMD6dFc1OCmbnJB81uP99Hf+Im/Ges3kBdR8jOQvskCQQDszFInDo24iIz4\nr3f6hbjSyvDFoPn1PT2ghv373iygc6m3MYL4HA2moSYfszQIdP/mBxuMKBZybEE4\nkMhdthGPAkEA3O6gLX1G4EeLgec6RkehfeTcgZB8sRKTEHk9JvdEUGvtvGRtVUSX\nQ40FoN5eZLAwRWYTU5WUIMdMPnP+GOBwdQJAbQzHRI9SOso/yYLdSPTuIb0t1oWE\ntyilydiA/M3bVWUOonvdqa8ZpkQOT4jyjHZ9JozdZdVMSROLkaYzb9yaBwJBALvM\nK2P/hWvH5RI7FxH+eYumKroHs7Zg75mlNRIWRX+G/sKRK067y0ikaxBfdSVpjt6u\n8eau0wc54dmEh41l2rECQQCwRLI8yxQ2AOr2dkF91dH4MvYH/1no4UtYAS3WE0EC\nlRkOVfDLvdI62pDoCAx+mki1NHlQe/+2dIzI/Nw65xzC\n-----END RSA PRIVATE KEY-----",
     "line_number": 854
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_1000_commits_s42",
+    "file_path": "deployment/deploy.yaml",
+    "commit_hash": "f39e25fdeeee044af66f9b4ee111facc0b2154a4",
+    "secret_type": "Postgres",
+    "secret_value": "postgres://svc_app:lxQ3NFSsYlmGNHwI@db.internal.example.com:5432",
+    "line_number": 850
   },
   {
     "scanner": "trufflehog",
@@ -776,20 +776,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_1000_commits_s42",
-    "file_path": "frontend/api_client.js",
-    "commit_hash": "f0266a5fdd9a921b896a9c235c8b14b9dc45d347",
-    "secret_type": "Postgres",
-    "secret_value": "postgres://svc_app:XOIs6BJLxrO29tuS@db.internal.example.com:5432",
-    "line_number": 510
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_1000_commits_s42",
     "file_path": "deployment/deploy.yaml",
     "commit_hash": "a848c9eb6ffd9433e67cc8cabf1505ee3303614a",
     "secret_type": "PrivateKey",
     "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXgIBAAKBgQDKh6XPm0OK92noc8R+WjOE+wAl2IaBlHvGPcyxwdjjdSh9ho61\n6ncw9u6MPXHsFkU1agJC3T8QJt+DZTI4D55v9+q04suKp8UfAx3GQpqA4Vtahm0P\n/FcjSX3JhvURDxe4pz3nZQxUbAwvUrwFKR7X6Iw9QMg+BKsGdLR72vC6FwIDAQAB\nAoGBAKoF2pNA+yDst8Jnfau9OccHmIYtEi4yYv533yHTZKr/LfDDR4c8wLcgdf7R\njpPt1kgTKLbNWiXLHJUIHXKm2hASTmIpYIBd/YQy11uhXZQQq4GQXbrm+s0w7UPe\nGJnX3tmk+xpxF7tKQ0eJ1KWOpf5b+ROBi/DaoEYUsxv3oheBAkEA8+78jOFNTAJq\nMx4Lq9qKEAFd489xdW3rSO/n/IofBNe9U8zUaO+PfuFt8HC+4tutSJoiy2xdp8Br\nuOIUyZ24NwJBANSMWjmE6EfAzDTLdsNWu+jLoZXhBr357BzVSrragbH8+J5hOojb\nMBEkO5hXupWup+vp4RVxrbnjS7+tqMPQXSECQQCLWch+tqrQtER1BUIHn+XlNNKt\nNLGNMwkJdrvhYgpMWu62c7oYZFpmUmPayp3RvUslwaAE89gg3+TqDoVvlCFLAkEA\npAVDQwvrbCO98ifpGEkAbV9m7JBgcY5BxOZb6uHgIAhFm4MQdrge2buKOb/JfuTv\nNMChL7kwBTkAJYTPrXxHwQJAS9o0C+ll+W127e5UF+lL9vsT2zvpjKp4kfAz1x55\nwP1kzMAINjyWLwrLGPUOFdTA0ozJ0MzCSA/Y8WsmiCLroA==\n-----END RSA PRIVATE KEY-----",
     "line_number": 581
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_1000_commits_s42",
+    "file_path": "frontend/api_client.js",
+    "commit_hash": "f0266a5fdd9a921b896a9c235c8b14b9dc45d347",
+    "secret_type": "Postgres",
+    "secret_value": "postgres://svc_app:XOIs6BJLxrO29tuS@db.internal.example.com:5432",
+    "line_number": 510
   },
   {
     "scanner": "trufflehog",
@@ -893,20 +893,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_1000_commits_s42",
-    "file_path": "deployment/deploy.yaml",
-    "commit_hash": "4078954c55a349f502896c55546ab33903167a5c",
-    "secret_type": "Slack",
-    "secret_value": "xoxb-111111111111-222222222222-aIkt9plDkH8fYHl0EilqnyGC",
-    "line_number": 375
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_1000_commits_s42",
     "file_path": "tests/test_service.py",
     "commit_hash": "8758b640146257716b0aa0ee7b3506d1e34d26ed",
     "secret_type": "Postgres",
     "secret_value": "postgres://svc_app:HdHocdc0RYSVMBo5@db.internal.example.com:5432",
     "line_number": 377
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_1000_commits_s42",
+    "file_path": "deployment/deploy.yaml",
+    "commit_hash": "4078954c55a349f502896c55546ab33903167a5c",
+    "secret_type": "Slack",
+    "secret_value": "xoxb-111111111111-222222222222-aIkt9plDkH8fYHl0EilqnyGC",
+    "line_number": 375
   },
   {
     "scanner": "trufflehog",
@@ -1226,20 +1226,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_1000_commits_s42",
-    "file_path": "config/settings.json",
-    "commit_hash": "0d1fbf8510b1526f041e4512b147c8449c8785d1",
-    "secret_type": "PrivateKey",
-    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQDZqLaXe1nCfXPJ6u9UaIBgTRinWLb7gPlFcJuIEEKQdRt6E9mQ\nZO5N7uSpKRutbEYusZ+lyfue/ZJUqJM2GKp+8aINdVKg3xgBCrvxjkD2foKUpIrz\ntRVWrtfnZEqUsGQ/N4BUPd8ooIezK3qh20hnT9k9VP9J8q0GicUctR9ayQIDAQAB\nAoGAI/A0fdyTHIbkSHGvJKvAjqYMLQ174RkRj4KhW5z7sKh1afm/EZVot5t7S+cK\nt97J08nmR1SLZFwP/kR7UhJOjCsmcn2l87edfHyun5AQMwGe+H4roiezkwqV+8SN\nU60d+2br+4OaQ8GeWMpSX1SFFiJfOz63YkCdr8uzdjEFd4ECQQD9+UTRYHiz+/88\ncGv2ANbotHmSSDpXHZfMrFQywPD+P3F86pJxDz0TNhHGuJI4DOBHneSM4QplQDqI\nmEllvaJ5AkEA22VF7em/8VsrsxwVFgtLSQNDDKyn1CsEmVPbDY1TG3PIz3El8/J/\ny0CWVGIQ/RkpN/DVh67wgxaH+sH9Yr3m0QJAcWL3SW8DlH9d/VLHsGXBjNT+LcPX\nYAtTOUp6sMoZDbmvZjCnvpgqEUijeQ/wH9wHyZGBdzAFXxzkxRUQN78JKQJBAMR+\nh4r1d3tq9FCOLjR4GQ1jZoHLgOR9QrkwaVhR4sULhiaEaEF8Rwh66CjbS+vixQ/d\nGuFSxQYi/9aON6pf+oECQQDuUxuBY3UlZWx6mmtXF/veliasqcGoyQeJ9rfvrPz6\npE2mDh2h7xRkhfVrPk820y/O8qoSzD8QZXvyIVMc6u6a\n-----END RSA PRIVATE KEY-----",
-    "line_number": 124
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_1000_commits_s42",
     "file_path": "tests/test_service.py",
     "commit_hash": "e6c337a366a51fa4b7ab8f67bf8db9b5b698c394",
     "secret_type": "Postgres",
     "secret_value": "postgres://svc_app:6SqUU6PcCWy5mqVM@db.internal.example.com:5432",
     "line_number": 176
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_1000_commits_s42",
+    "file_path": "config/settings.json",
+    "commit_hash": "0d1fbf8510b1526f041e4512b147c8449c8785d1",
+    "secret_type": "PrivateKey",
+    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQDZqLaXe1nCfXPJ6u9UaIBgTRinWLb7gPlFcJuIEEKQdRt6E9mQ\nZO5N7uSpKRutbEYusZ+lyfue/ZJUqJM2GKp+8aINdVKg3xgBCrvxjkD2foKUpIrz\ntRVWrtfnZEqUsGQ/N4BUPd8ooIezK3qh20hnT9k9VP9J8q0GicUctR9ayQIDAQAB\nAoGAI/A0fdyTHIbkSHGvJKvAjqYMLQ174RkRj4KhW5z7sKh1afm/EZVot5t7S+cK\nt97J08nmR1SLZFwP/kR7UhJOjCsmcn2l87edfHyun5AQMwGe+H4roiezkwqV+8SN\nU60d+2br+4OaQ8GeWMpSX1SFFiJfOz63YkCdr8uzdjEFd4ECQQD9+UTRYHiz+/88\ncGv2ANbotHmSSDpXHZfMrFQywPD+P3F86pJxDz0TNhHGuJI4DOBHneSM4QplQDqI\nmEllvaJ5AkEA22VF7em/8VsrsxwVFgtLSQNDDKyn1CsEmVPbDY1TG3PIz3El8/J/\ny0CWVGIQ/RkpN/DVh67wgxaH+sH9Yr3m0QJAcWL3SW8DlH9d/VLHsGXBjNT+LcPX\nYAtTOUp6sMoZDbmvZjCnvpgqEUijeQ/wH9wHyZGBdzAFXxzkxRUQN78JKQJBAMR+\nh4r1d3tq9FCOLjR4GQ1jZoHLgOR9QrkwaVhR4sULhiaEaEF8Rwh66CjbS+vixQ/d\nGuFSxQYi/9aON6pf+oECQQDuUxuBY3UlZWx6mmtXF/veliasqcGoyQeJ9rfvrPz6\npE2mDh2h7xRkhfVrPk820y/O8qoSzD8QZXvyIVMc6u6a\n-----END RSA PRIVATE KEY-----",
+    "line_number": 124
   },
   {
     "scanner": "trufflehog",
@@ -1478,20 +1478,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_1000_commits_s42",
-    "file_path": "src/utils/helpers.py",
-    "commit_hash": "97ff1e552bb40d8e707770d25e418e08d1f9d74f",
-    "secret_type": "Slack",
-    "secret_value": "xoxb-111111111111-222222222222-E6RFQELb7x3pUct51CzTM2h3",
-    "line_number": 23
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_1000_commits_s42",
     "file_path": ".env.example",
     "commit_hash": "12db7c1852da3c272252db033437ce89c465bab7",
     "secret_type": "PrivateKey",
     "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQDLQkKnjzf6sfX4xyu7KSt1aQR8TJuBQTYHmrLTfshGCBUavRjQ\n6eWgNX7t4wADbhlSfSsKyn4NE+nlHQNcSlaFHqskYBBe9FLV7JlkVjZ4xRY1bMtx\nzEBMbfIK/AU1d+jZucKistDKcNJP3Kb8SPFlonzAf3tFZBsFS2nbII4KTwIDAQAB\nAoGBAIjOtWxwgl4zj/p9nFqiEEU7hTBgo74w9TvTDRA7YnN4lzPjGSPseokF2MQn\nKOgmH9cctm7R8lu9Do4OpCdnRamqlNGm/js6vrUXY+lAc8aAsyWUjC2F6yGMgFFL\nUb+On0lS8Fky4Sfsr+qUPXWA4jkBnX8nCeaFKshOKTHbzg5xAkEA7478i3gVX0ZI\n9gUVajEYHhCNY+uhDS87yJBdW3YUovvDlZef3Ce+DeIBKevyYPUV55PDiEAcVL5V\nQ/xGMsWbJwJBANk1fhP1Z2mdne0nhGZEQllxQJ4JzbpbL2UzcssBhcbBOUBbkwaz\nMy2iVFmTjwacyqZqNg1UpvA8ZNsn3pfbMJkCQG61ZtLRkRbxtWA04zurKpkiTyVh\nTJF6Raefx/UvscPMlAu7Ab7NgxCJZL5J8z6JpTDbYd7CuhUTzPXZTVvDZLsCQQCJ\nFtTrHeDV7O/m5SEQNpa1wt/onwFkU/bW5aDW9bAMIJnUv7dM7D8p1yFro9EKeF0C\nqVhSE5KFX2i8VS6NI39JAkBSM2vm8FmDJGet79iA0NXRjv5ZGzuMyNxKPHPJc9WC\n9tZYcGIVw3JgYs9VZMbwdOBPfOWGUF/aWtI4adRfqmSy\n-----END RSA PRIVATE KEY-----",
     "line_number": 20
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_1000_commits_s42",
+    "file_path": "src/utils/helpers.py",
+    "commit_hash": "97ff1e552bb40d8e707770d25e418e08d1f9d74f",
+    "secret_type": "Slack",
+    "secret_value": "xoxb-111111111111-222222222222-E6RFQELb7x3pUct51CzTM2h3",
+    "line_number": 23
   },
   {
     "scanner": "trufflehog",

@@ -1,8 +1,8 @@
 # Secret Scanning Benchmark Report: Gitleaks vs. TruffleHog
 
 **Project Repository:** [ICT (`github.com/Ma771a/gitleaks-vs-trufflehog`)](https://github.com/Ma771a/gitleaks-vs-trufflehog)  
-**Evaluation Environment:** Windows 11 (build 10.0.26300, AMD64, 12 logical cores) | Python 3.13.0 | Local-binary fallback (`bin/gitleaks.exe`, `bin/trufflehog.exe`)  
-**Target Scanners:** [Gitleaks](https://github.com/gitleaks/gitleaks) v8.30.1 (`zricethezav/gitleaks:v8.30.1`) | [TruffleHog](https://github.com/trufflesecurity/trufflehog) 3.97.9 (`trufflesecurity/trufflehog:3.97.9`)  
+**Evaluation Environment:** Windows 11 (build 10.0.26300, AMD64, 12 logical cores) | Python 3.13.0 | Docker Desktop 29.10.1 (WSL 2 Linux engine, `--cpus=2`)  
+**Target Scanners:** [Gitleaks](https://github.com/gitleaks/gitleaks) v8.30.1 (`zricethezav/gitleaks:v8.30.1`, `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`) | [TruffleHog](https://github.com/trufflesecurity/trufflehog) 3.97.9 (`trufflesecurity/trufflehog:3.97.9`, `sha256:52e67fef4d054ecff5c2ce4b4ae376626d1ef54aa0898b53cac19c25e92e14db`)  
 **Authors:** Danilo Parisi ([@DaniloParisi03](https://github.com/DaniloParisi03)) & Mattia Correnti ([@Ma771a](https://github.com/Ma771a))  
 **Academic Context:** ICT Risk Assessment (A.Y. 2026/2027) — Master's Degree in Cybersecurity, University of Pisa  
 **Supervisors:** Prof. Fabrizio Baiardi, Prof. Luca Deri, Dott. Vincenzo Sammartino
@@ -19,17 +19,18 @@ This report documents the empirical comparison between **Gitleaks (v8.30.1)** an
 
 | Dimension | Gitleaks (v8.30.1) | TruffleHog (3.97.9) | Statistical Comparison / Key Takeaway |
 | :--- | :---: | :---: | :--- |
-| **Peak Commit Throughput (`flask-history`)** | **1,299.57 c/s** | 674.87 c/s | **Gitleaks (`1.9x–4.0x` faster across multi-commit repos)** |
-| **Empty-Process Startup Baseline** | **0.476 s** | 0.769 s | Gitleaks initializes 38% faster before scan work starts |
+| **Synthetic Throughput (`50–1,000c`)** | **32.95 – 39.51 c/s** | 20.44 – 33.62 c/s | **Gitleaks faster (`1.25x` net time across `N=20`, $p_{\text{adj}} < 0.001$)** over loose objects |
+| **Packed History (`flask-history`, 5,173c)** | 481.67 c/s (11.127 s) | **861.06 c/s (7.422 s)** | **TruffleHog `1.50x` raw (`1.79x` net) faster** on `.git` packfiles under `--cpus=2` |
+| **Empty-Container Startup Baseline** | **0.387 s** | 1.414 s | **Gitleaks starts `3.65x` faster** per ephemeral container invocation |
 | **Pooled Synthetic Recall (`N = 1,622`)** | 79.90% `[78.20%, 81.65%]` | **92.54%** `[91.30%, 93.83%]` | **TruffleHog (`+12.64 pp`, McNemar $p < 0.001$)**; driven by PostgreSQL URIs |
 | **Synthetic Recall Excl. PostgreSQL URIs (`n = 1,298`)** | **99.85%** (1,296/1,298) | 94.38% (1,225/1,298) | Gitleaks outperforms on hex-encoded tokens (`78.49%` vs. `0.0%`) |
 | **Synthetic Precision** | **1.0000** `[0.9970, 1.0000]` | **1.0000** `[0.9974, 1.0000]` | Parity (`0` FPs on `SESSION_NONCE` distractors by design) |
 | **Git History Retention (`history_only`, `n = 462`)** | 77.92% (360/462) | **91.99%** (425/462) | Both tools traverse full commit history consistently with HEAD |
 | **Clean Baseline (`flask-sample` / `flask-history`)** | 6 / 12 alerts *(Docs)* | **0 / 0 alerts** | **TruffleHog emits zero noise on clean production code** |
 | **OWASP WrongSecrets (`N = 24` manifest)** | **95.83%** R / 43.40% P | 29.17% R / 25.00% P | Exploratory (incomplete manifest + generic-rule bias; $p = 0.000145$) |
-| **Synthetic Peak RSS Median (3 dedicated runs)** | **91.48 – 97.45 MB** | 276.78 – 291.45 MB | **Gitleaks uses ~`3x` less RAM** ($\Delta_{\text{HL}} = +187.75\,\text{MB}$, $p_{\text{adj}} < 0.001$) |
-| **OWASP WrongSecrets Peak RSS (IQR)** | **208.84 MB** (1.99 MB) | 628.12 MB (21.94 MB) | TruffleHog peaks `3.0x` higher with wider worker-memory variance |
-| **CI/CD 5% Latency Budget @ 1,000 Commits** | Needs **>= 51.3 s** pipeline | Needs >= 102.1 s pipeline | Gitleaks fits fast 60 s PR checks (`4.27%`); TruffleHog exceeds (`8.51%`) |
+| **Synthetic Container RAM Median (`3` runs)** | **27.17 – 38.45 MB** | 381.40 – 384.70 MB | **Gitleaks uses `12.65x` less RAM** ($\Delta_{\text{HL}} = +352.83\,\text{MB}$, $p_{\text{adj}} < 0.001$) |
+| **OWASP WrongSecrets Container RAM (IQR)** | **50.07 MB** (1.51 MB) | 634.60 MB (11.40 MB) | TruffleHog peaks `12.7x` higher and **exceeds `512 MB`** |
+| **CI/CD `<= 5%` Budget (`50c` / `1,000c`)** | **>= 38.7 s** / >= 531.8 s | >= 78.2 s / >= 636.4 s | Gitleaks fits ephemeral PR/diff gates; 1k loose-object scans over 9P need `~9–11 min` builds |
 
 ---
 
@@ -54,9 +55,9 @@ The synthetic generator builds **20 Git repositories** across **4 commit depth t
 3. **[OWASP WrongSecrets](https://github.com/OWASP/wrongsecrets) (`owasp-wrongsecrets`, commit `0beb10e`, 1 commit, 263.92 MB):** Vulnerable Java/Spring app evaluated against a curated 24-secret manifest ([`src/dataset/benchmark_manifest.py`](src/dataset/benchmark_manifest.py)).
 
 ### 2.3 Execution, Isolation & Memory Instrumentation (`src/run_benchmark.py`)
-- **Runner Backend:** Supports pinned Docker containers (`DOCKER_CPU_LIMIT = 2`) with Linux cgroup / `docker stats` memory tracking and a local-binary fallback (`bin/`). All reported measurements (`results/benchmark_runs.json`, `414` total runs, `0` failures) ran on Windows 11 via the **local-binary fallback** (`bin/gitleaks.exe` v8.30.1 and `bin/trufflehog.exe` 3.97.9) without OS-level CPU pinning.
-- **Startup Baseline Subtraction:** `BASELINE_RUNS = 5` measured empty version invocations (`gitleaks version` and `trufflehog --version`; `6` total runs with the first warm-up discarded) yielded median baselines of **`0.476 s`** (Gitleaks) and **`0.769 s`** (TruffleHog), giving $T_{\text{net}} = \max(0, T_{\text{raw}} - T_{\text{baseline}})$.
-- **Timing & Dedicated Memory Protocol:** For each of the 23 repositories, each scanner runs **1 discarded warm-up run (Run 0)** and **5 shuffled measured runs (Runs 1–5)** *without* memory monitoring (`monitor_memory=False`), followed by a **dedicated post-timing pass of 3 shuffled monitored runs (`MEMORY_RUNS = 3`, `phase = "memory"`)** sampling root + child process RSS at 10 ms intervals via `psutil`. Separating memory sampling keeps Run 0 cold-start measurements clean and yields intra-repository memory medians and IQRs. *(Unit note: RAM and repository sizes throughout this report use binary megabytes, $1\,\text{MB} = 1{,}024^2\,\text{bytes}$ / MiB, matching the CSV columns.)*
+- **Runner Backend:** All reported measurements (`results/benchmark_runs.json`, `414` total runs, `0` failures) ran inside pinned Linux Docker containers via Docker Desktop `29.10.1` (WSL 2 engine on Windows 11, 12 logical cores) with CPU allocation constrained to **`DOCKER_CPU_LIMIT = 2` (`--cpus=2`)**: `zricethezav/gitleaks:v8.30.1` (`sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`) and `trufflesecurity/trufflehog:3.97.9` (`sha256:52e67fef4d054ecff5c2ce4b4ae376626d1ef54aa0898b53cac19c25e92e14db`), mounting each repository read-only into `/repo`. (A host local-binary `psutil` fallback remains supported when Docker is unavailable.)
+- **Startup Baseline Subtraction:** `BASELINE_RUNS = 5` measured empty container invocations (`gitleaks version` and `trufflehog --version`; `6` total runs with the first warm-up discarded) yielded median baselines of **`0.387 s`** (Gitleaks) and **`1.414 s`** (TruffleHog), giving $T_{\text{net}} = \max(0, T_{\text{raw}} - T_{\text{baseline}})$.
+- **Timing & Dedicated Memory Protocol:** For each of the 23 repositories, each scanner runs **1 discarded warm-up run (Run 0)** and **5 shuffled measured runs (Runs 1–5)** *without* memory monitoring (`monitor_memory=False`), followed by a **dedicated post-timing pass of 3 shuffled monitored runs (`MEMORY_RUNS = 3`, `phase = "memory"`)** recording peak container working-set memory (`usage - inactive_file`, cgroup non-reclaimable memory including active page cache, matching Docker CLI `docker stats`), queried at `500 ms` via `docker stats` or at `50 ms` over Windows' `\\.\pipe\docker_engine` one-shot API (used for `flask-sample` because `docker stats --no-stream` waits ~`1 s` per CPU sample and misses sub-`1.5 s` containers; Linux hosts poll `/sys/fs/cgroup` directly every `50 ms`). Separating memory sampling keeps Run 0 cold-start measurements clean and yields intra-repository memory medians and IQRs. *(Unit note: RAM and repository sizes throughout this report use binary megabytes, $1\,\text{MB} = 1{,}024^2\,\text{bytes}$ / MiB, matching the CSV columns.)*
 - **Offline Flags:** TruffleHog executes with `--no-verification` and `--no-update`; Gitleaks executes with `--no-banner` and `--redact=0`.
 
 ### 2.4 Statistical Evaluation (`src/evaluation/`)
@@ -68,29 +69,29 @@ The synthetic generator builds **20 Git repositories** across **4 commit depth t
 ## 3. Detailed Benchmark Results
 
 ### 3.1 Multi-Tier Synthetic Aggregations (`results/metrics_summary.csv`)
-Time and throughput report medians across 5 seeds of per-repository medians (5 measured runs). Peak RAM reports medians across 5 seeds of per-repository medians (3 dedicated monitored runs; intra-repository IQRs range over `0.10–4.30 MB` for Gitleaks and `0.30–2.27 MB` for TruffleHog). Per-tier Precision and Recall show micro-averaged pooled totals with 95% Wilson score intervals.
+Time and throughput report medians across 5 seeds of per-repository medians (5 measured runs). Peak RAM reports medians across 5 seeds of per-repository medians of container working-set memory (3 dedicated monitored runs; intra-repository IQRs range over `0.07–0.75 MB` for Gitleaks and `0.00–2.40 MB` for TruffleHog). Per-tier Precision and Recall show micro-averaged pooled totals with 95% Wilson score intervals.
 
-| Commit Tier | Scanner | Commits | Raw Time (s) | Net Time (s) | Throughput (c/s) | Peak RSS (MB) | Precision (95% CI) | Recall (95% CI) | $F_1$ | $F_2$ |
+| Commit Tier | Scanner | Commits | Raw Time (s) | Net Time (s) | Throughput (c/s) | Peak RAM (MB) | Precision (95% CI) | Recall (95% CI) | $F_1$ | $F_2$ |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **50** | **Gitleaks** | 51 | **0.939** | **0.463** | **110.06** | **95.63** | **1.000** `[0.898, 1.000]` | 0.829 `[0.687, 0.915]` | 0.907 | 0.859 |
-| | **TruffleHog** | 51 | 2.613 | 1.844 | 27.66 | 277.42 | **1.000** `[0.912, 1.000]` | **0.976** `[0.874, 0.996]` | **0.988** | **0.980** |
-| **200** | **Gitleaks** | 201 | **1.269** | **0.793** | **253.49** | **94.73** | **1.000** `[0.973, 1.000]` | 0.788 `[0.722, 0.841]` | 0.881 | 0.823 |
-| | **TruffleHog** | 201 | 3.221 | 2.452 | 81.99 | 280.03 | **1.000** `[0.978, 1.000]` | **0.961** `[0.921, 0.981]` | **0.980** | **0.968** |
-| **500** | **Gitleaks** | 501 | **1.689** | **1.213** | **413.11** | **94.28** | **1.000** `[0.990, 1.000]` | 0.816 `[0.779, 0.848]` | 0.899 | 0.847 |
-| | **TruffleHog** | 501 | 3.822 | 3.053 | 164.12 | 283.27 | **1.000** `[0.991, 1.000]` | **0.908** `[0.879, 0.931]` | **0.952** | **0.925** |
-| **1,000** | **Gitleaks** | 1,001 | **2.565** | **2.089** | **479.18** | **96.53** | **1.000** `[0.995, 1.000]` | 0.791 `[0.763, 0.816]` | 0.883 | 0.825 |
-| | **TruffleHog** | 1,001 | 5.104 | 4.335 | 230.90 | 290.16 | **1.000** `[0.996, 1.000]` | **0.925** `[0.906, 0.941]` | **0.961** | **0.939** |
+| **50** | **Gitleaks** | 51 | **1.935** | **1.548** | **32.95** | **27.56** | **1.000** `[0.898, 1.000]` | 0.829 `[0.687, 0.915]` | 0.907 | 0.859 |
+| | **TruffleHog** | 51 | 3.909 | 2.494 | 20.44 | 382.30 | **1.000** `[0.912, 1.000]` | **0.976** `[0.874, 0.996]` | **0.988** | **0.980** |
+| **200** | **Gitleaks** | 201 | **5.474** | **5.087** | **39.51** | **27.89** | **1.000** `[0.973, 1.000]` | 0.788 `[0.722, 0.841]` | 0.881 | 0.823 |
+| | **TruffleHog** | 201 | 7.884 | 6.470 | 31.07 | 382.90 | **1.000** `[0.978, 1.000]` | **0.961** `[0.921, 0.981]` | **0.980** | **0.968** |
+| **500** | **Gitleaks** | 501 | **13.221** | **12.834** | **39.04** | **31.27** | **1.000** `[0.990, 1.000]` | 0.816 `[0.779, 0.848]` | 0.899 | 0.847 |
+| | **TruffleHog** | 501 | 16.317 | 14.903 | 33.62 | 383.40 | **1.000** `[0.991, 1.000]` | **0.908** `[0.879, 0.931]` | **0.952** | **0.925** |
+| **1,000** | **Gitleaks** | 1,001 | **26.590** | **26.203** | **38.20** | **37.57** | **1.000** `[0.995, 1.000]` | 0.791 `[0.763, 0.816]` | 0.883 | 0.825 |
+| | **TruffleHog** | 1,001 | 31.818 | 30.404 | 32.92 | 384.40 | **1.000** `[0.996, 1.000]` | **0.925** `[0.906, 0.941]` | **0.961** | **0.939** |
 
 ### 3.2 Real-World Targets Performance & Classification
 
-| Scanner | Repository | Commits | Size (MB) | Raw (s) | Net (s) | Thr. (c/s) | RSS Median (IQR) | Findings | TP / FP / FN | Precision (95% CI) | Recall (95% CI) |
+| Scanner | Repository | Commits | Size (MB) | Raw (s) | Net (s) | Thr. (c/s) | RAM Median (IQR) | Findings | TP / FP / FN | Precision (95% CI) | Recall (95% CI) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Gitleaks** | `flask-sample` | 1 | 3.04 | **0.990** | **0.514** | --- | **95.24 MB** (0.91) | 6 | 0 / 6 / 0 | --- | --- |
-| **TruffleHog** | `flask-sample` | 1 | 3.04 | 3.030 | 2.261 | --- | 279.54 MB (0.83) | **0** | 0 / **0** / 0 | --- | --- |
-| **Gitleaks** | `flask-history` | 5,173 | 14.41 | **4.457** | **3.981** | **1,299.57** | **220.59 MB** (1.00) | 12 | --- | --- | --- |
-| **TruffleHog** | `flask-history` | 5,173 | 14.41 | 8.434 | 7.665 | 674.87 | 409.70 MB (0.97) | **0** | --- | --- | --- |
-| **Gitleaks** | `owasp-wrongsecrets` | 1 | 263.92 | **2.161** | **1.685** | --- | **208.84 MB** (1.99) | 53 | **23** / 30 / **1** | **0.434** `[0.310, 0.567]` | **0.958** `[0.798, 0.993]` |
-| **TruffleHog** | `owasp-wrongsecrets` | 1 | 263.92 | 17.362 | 16.593 | --- | 628.12 MB (21.94) | 29* | 7 / **21** / 17 | 0.250 `[0.127, 0.434]` | 0.292 `[0.149, 0.492]` |
+| **Gitleaks** | `flask-sample` | 1 | 3.04 | **1.420** | **1.033** | --- | **37.28 MB** (0.38) | 6 | 0 / 6 / 0 | --- | --- |
+| **TruffleHog** | `flask-sample` | 1 | 3.04 | 2.529 | 1.115 | --- | 404.16 MB (3.39) | **0** | 0 / **0** / 0 | --- | --- |
+| **Gitleaks** | `flask-history` | 5,173 | 14.41 | 11.127 | 10.740 | 481.67 | **126.60 MB** (0.50) | 12 | --- | --- | --- |
+| **TruffleHog** | `flask-history` | 5,173 | 14.41 | **7.422** | **6.008** | **861.06** | 464.80 MB (13.40) | **0** | --- | --- | --- |
+| **Gitleaks** | `owasp-wrongsecrets` | 1 | 263.92 | **7.203** | **6.816** | --- | **50.07 MB** (1.51) | 53 | **23** / 30 / **1** | **0.434** `[0.310, 0.567]` | **0.958** `[0.798, 0.993]` |
+| **TruffleHog** | `owasp-wrongsecrets` | 1 | 263.92 | 12.814 | 11.400 | --- | 634.60 MB (11.40) | 29* | 7 / **21** / 17 | 0.250 `[0.127, 0.434]` | 0.292 `[0.149, 0.492]` |
 
 *\*On `owasp-wrongsecrets`, TruffleHog's 29 raw findings resolve to `7 TP + 21 FP + 1 duplicate hit`. WrongSecrets precision is only indicative: candidate FPs mix uncataloged challenge material (`19` GL, `13` TH) with clear noise (`11` GL including `9` Docker image tags, `8` TH `Box` hits on Swift binary symbols; see Section 4.6). Throughput is omitted on 1-commit snapshots.*
 
@@ -103,21 +104,21 @@ The 8 primary figures under [`figures/`](figures/) were generated by [`src/plot.
 ### 4.1 Warm-Up Convergence & Cache Settling
 ![Warm-Up Convergence](figures/warmup_convergence.png)
 
-Normalizing every repository by its own steady-state median puts shallow synthetic histories and large real codebases on the same scale. Both tools show a modest cold-start slowdown on Run 0 as the OS loads the binary and warms its page cache, then settle flat across Runs 1–5—confirming that discarding Run 0 isolates steady-state latency cleanly while median aggregation absorbs Gitleaks' single Run 5 host spike.
+Normalizing every repository by its own steady-state median puts shallow synthetic histories and large real codebases on the same scale. Both containers show a modest cold-start transient on Run 0 as Docker initializes container overlays and the WSL 2 Linux kernel warms its page cache, then settle completely flat across Runs 1–5 without extreme tail spikes—confirming that discarding Run 0 cleanly isolates steady-state latency.
 
 ### 4.2 Execution Dispersion, Empirical CDFs & Paired Inference
 ![Execution Time Distribution](figures/execution_time_distribution.png)
 ![Empirical CDF](figures/empirical_cdf.png)
 
-- **Run-to-run stability:** Both scanners are steady across repeats, with TruffleHog slightly tighter on shallow repositories and Gitleaks staying consistent across every depth. The isolated purple maximum diamond above Gitleaks' 500-commit box reflects one Windows host spike on Run 5, yet both the IQR box and median CoV stay flat.
-- **Visual separation (descriptive eCDFs):** Gitleaks completes almost every repository before TruffleHog reaches its median runtime, while TruffleHog develops a heavy right tail on binary-rich targets (`owasp-wrongsecrets`). Peak RSS distributions never overlap: Gitleaks' heaviest real-world scan still uses less memory than TruffleHog's lightest synthetic run.
-- **Repository-level paired inference (`N = 20` synthetic pairs, Wilcoxon + Holm-Bonferroni, `m = 6`):** TruffleHog is slower and uses ~`3x` the RAM on all 20 synthetic repositories because initializing its large battery of typed Go detectors adds fixed scan-start overhead even after subtracting bare CLI startup:
+- **Run-to-run stability:** Both containerized scanners scale monotonically and show tight run-to-run repeatability under `--cpus=2`, with median within-repository coefficients of variation below `5%` at every depth and TruffleHog marginally tighter across repeats.
+- **Visual separation (descriptive eCDFs):** Latency curves track closely in container mode because WSL 2 `9P` bind-mount traversal dominates multi-commit loose-object scans, with Gitleaks staying faster at every quantile and TruffleHog again trailing on `owasp-wrongsecrets`. Container working-set memory never overlaps: Gitleaks' heaviest real-world scan (`126.60 MB` on `flask-history`) stays well below half of TruffleHog's lightest synthetic container footprint (`381.40 MB`).
+- **Repository-level paired inference (`N = 20` synthetic pairs, Wilcoxon + Holm-Bonferroni, `m = 6`):** Across the 20 synthetic repositories, TruffleHog takes ~`1.25x` longer net scan time and **`12.65x` the container RAM** of Gitleaks, while achieving higher default-rule recall and $F_2$:
 
 | Metric ($\Delta = \text{TruffleHog} - \text{Gitleaks}$) | HL Shift [95% CI] | Paired Ratio [95% CI] | Wilcoxon $p_{\text{adj}}$ |
 | :--- | :---: | :---: | :---: |
-| **Net scan time (s)** | `+1.787` `[+1.647, +1.935]` | `2.83x` `[2.45, 3.20]` | `1.2e-05` |
-| **Commit throughput (c/s)** | `-183.92` `[-224.00, -150.54]` | `0.35x` `[0.31, 0.41]` | `1.2e-05` |
-| **Peak RSS memory (MB)** | `+187.75` `[+185.62, +189.94]` | `2.98x` `[2.95, 3.00]` | `1.2e-05` |
+| **Net scan time (s)** | `+1.739` `[+1.353, +2.520]` | `1.25x` `[1.18, 1.37]` | `1.2e-05` |
+| **Commit throughput (c/s)** | `-7.36` `[-8.88, -5.94]` | `0.80x` `[0.73, 0.84]` | `1.2e-05` |
+| **Peak container RAM (MB)** | `+352.83` `[+350.52, +354.23]` | `12.65x` `[11.82, 13.41]` | `1.2e-05` |
 | **Recall (default rules)** | `+0.1328` `[+0.1050, +0.1667]` | --- | `0.000132` |
 | **$F_1$-score** | `+0.0775` `[+0.0592, +0.0985]` | --- | `1.2e-05` |
 | **$F_2$-score** | `+0.1126` `[+0.0881, +0.1411]` | --- | `1.2e-05` |
@@ -125,7 +126,7 @@ Normalizing every repository by its own steady-state median puts shallow synthet
 ### 4.3 Throughput–Memory Operating Frontier
 ![Throughput-Memory Frontier](figures/trade_off_frontier.png)
 
-Memory stays essentially flat across commit depths for both scanners, confirming that RAM reflects fixed runtime and detector structures rather than Git history length. As startup cost amortizes over deeper histories, throughput climbs steadily with Gitleaks maintaining a consistent speed advantage (tapering past 500 commits while TruffleHog keeps rising). By contrast, repository payload size separates the two tools much more sharply than commit depth: scanning the large, binary-rich `owasp-wrongsecrets` tree amplifies TruffleHog's latency and memory far more than Gitleaks'.
+Memory remains nearly flat across synthetic commit depths—slightly climbing from ~`28 MB` to ~`38 MB` for Gitleaks while hovering around `382–384 MB` for TruffleHog—confirming that fixed runtime/detector structures dominate RAM more than history depth. On throughput, both scanners plateau quickly by 200–500 commits (`~38–40 c/s` GL vs `~31–34 c/s` TH) because the synthetic repositories store unpacked loose objects (~4 files per commit) read across Windows Docker Desktop's WSL 2 `9P` bind mount. By contrast, on packed `flask-history` (`5,173` commits inside `.git` packfiles), **TruffleHog overtakes Gitleaks** (`861.06 c/s` / `7.422 s` vs `481.67 c/s` / `11.127 s`) while consuming `3.67x` the memory (`464.80` vs `126.60 MB`), whereas on large binary-heavy `owasp-wrongsecrets` (`263.92 MB`), Gitleaks remains `1.78x` faster raw (`1.67x` net) and `12.7x` lighter (`50.07` vs `634.60 MB`).
 
 ### 4.4 Pooled Accuracy, Concordance & Encoding Stratification
 ![Accuracy Summary Table](figures/accuracy_table.png)
@@ -138,7 +139,7 @@ Memory stays essentially flat across commit depths for both scanners, confirming
 ### 4.5 Parametric CI/CD Overhead Contours
 ![CI/CD Budget Contour](figures/cicd_budget_contour.png)
 
-The contour curves highlight where scan latency actually hurts developer velocity. On fast, sub-minute PR checks, TruffleHog's higher fixed initialization time exceeds a typical `5%` overhead budget while Gitleaks stays within budget once baseline pipelines approach roughly one minute. On longer multi-minute CI builds or nightly jobs, both scanners sit comfortably inside the green zone—making the ~`2.5 s` gap decisive for pre-commit/PR gates but minor for scheduled audits.
+The contour curves illustrate when full-history container scans remain within a `5%` CI latency budget. Over WSL 2 `9P` bind mounts, shallow single-commit or `50`-commit scans keep Gitleaks inside short ~`40–60 s` PR gates while TruffleHog's `1.414 s` startup and detector initialization push shallow scans over `5%`. Scanning deep `1,000`-commit *unpacked* histories on every build requires ~`9–11 min` pipelines to amortize under `5%`, whereas Tier 1 PR checks in practice scan incremental branch diffs (matching our `flask-sample` / `50c` latency range) and reserve full-history scans for packed repositories or scheduled Tier 2 jobs.
 
 ### 4.6 Real-World Baselines & False-Positive Breakdown
 
@@ -192,20 +193,20 @@ Combining Gitleaks (Tier 1) and TruffleHog (Tier 2) eliminates single-tool blind
 
 ## 6. Limitations & Threats to Validity
 
-1. **Unpinned Host CPU Scheduling:** Collected via local binaries on a 12-core Windows host without OS CPU pinning; under Docker `--cpus=2` (configured in `config.py`) or a future memory cap such as `--memory=512m` (not currently enforced), TruffleHog's parallel Go workers and memory peaks (`628.12 MB` on WrongSecrets) may behave differently.
+1. **WSL 2 `9P` Bind-Mount I/O & Uncapped Container Memory:** All runs executed under Docker `--cpus=2` on Docker Desktop's WSL 2 engine bind-mounting repositories from Windows `C:\` over the virtualized `9P` filesystem. Loose-object synthetic repositories (~`4` small files/commit) experience `~10x` higher wall-clock times than native binaries due to per-file `9P` syscall overhead (while packed `flask-history` runs closer to native speed), and TruffleHog's `12.65x` memory gap largely reflects its heavier Go runtime + active container page cache (`docker stats` working set, `usage - inactive_file`). Moreover, `--memory` was intentionally left uncapped: TruffleHog's **`634.60 MB`** container peak on `owasp-wrongsecrets` shows it would risk OOM termination on strict `512 MB` CI runners without `--memory=512m` testing or larger container quotas.
 2. **Incomplete Real-World Ground Truth & Rule-Label Bias:** `OWASP_WRONGSECRETS_GROUND_TRUTH` catalogs only 24 targets using labels largely matching Gitleaks rule names (17 of 24 are generic or Kubernetes secrets, which TruffleHog's typed detectors do not target), leaving uncataloged challenge material (Vault tokens in hints, a PKCS#8 key, test fixtures) and clear noise (Docker image tags, Swift binary symbols) scored alike as FPs.
 3. **Synthetic Generator Confounding & Uniform Context:** URL-encoding alters only `database_url`, confounding encoding with token class; `SESSION_NONCE` distractors lack credential keywords (guaranteeing `1.000` synthetic precision by design); injected snippets use uniform variable names (`aws_access_key_id`, `GITHUB_TOKEN`, `SLACK_BOT_TOKEN`, `DATABASE_URL`, `ENCODED_CONFIG_BLOB`).
-4. **Instrumentation & Statistical Caveats:** `psutil` samples RSS immediately on start and every 10 ms thereafter (shorter sub-10 ms spikes can still be missed); empty version checks (`gitleaks version` / `trufflehog --version`) capture process startup only; exact McNemar tests treat per-secret observations as independent despite repository clustering (mitigated for synthetic CIs and latency/accuracy inference by repository-cluster bootstrapping and `N = 20` paired Wilcoxon tests); per-tier paired comparisons (`n = 5`) report descriptive Hodges-Lehmann shifts only, without hypothesis tests; `cryptography` RSA keys cannot be seeded deterministically (reproducibility rests on the saved `data/ground_truth.json`).
+4. **Instrumentation & Statistical Caveats:** Container working-set memory is sampled via `docker stats` at `500 ms` or Windows' `\\.\pipe\docker_engine` one-shot API at `50 ms` (used on fast `1.4 s` `flask-sample` runs because `docker stats --no-stream` blocks ~`1 s` per CPU delta), matching Linux `cgroup` working-set accounting (`usage - inactive_file`) rather than native host `psutil` RSS (`MEMORY_RUNS = 3` yields coarse intra-repo IQRs `0.00–2.40 MB` synthetically, `11.40–13.40 MB` on TruffleHog real targets); empty container version checks capture container + binary startup only; exact McNemar tests treat per-secret observations as independent despite repository clustering (mitigated for synthetic CIs and latency/accuracy inference by repository-cluster bootstrapping and `N = 20` paired Wilcoxon tests); per-tier paired comparisons (`n = 5`) report descriptive Hodges-Lehmann shifts only, without hypothesis tests; `cryptography` RSA keys cannot be seeded deterministically (reproducibility rests on the saved `data/ground_truth.json`).
 5. **Default Benchmark Configurations:** The primary 414-run benchmark evaluated both scanners with out-of-the-box rules (no `.gitleaksignore` exclusions); the custom PostgreSQL rule experiment is reported separately in Section 7.
 
 ---
 
 ## 7. Two-Tier DevSecOps Recommendation
 
-1. **Tier 1 — Shift-Left Gate (Pre-Commit & PR Checks): Gitleaks**
-   - `2.565 s` median runtime at 1,000 commits, `96.53 MB` tier-median peak RSS (per-seed medians up to `97.45 MB`), and `>= 51.3 s` CI budget threshold preserve fast developer feedback. Add a custom rule for database URIs; a `docs/` allowlist could suppress documentation alerts (not benchmarked), while `tests/` should stay scanned because it holds 194 of the 1,622 synthetic secrets and WrongSecrets fixtures such as `RSAprivatekey.pem`.
-2. **Tier 2 — Centralized Audit Tier (Scheduled Scans & Incident Response): TruffleHog**
-   - Typed detectors, recursive Base64 decoding, PostgreSQL/JDBC URI coverage (catching query-parameter JDBC credentials such as WrongSecrets `Challenge58.java`), and zero alerts on clean code minimize triage fatigue during deep repository audits (ideally with live verification enabled where network access permits).
+1. **Tier 1 — Shift-Left Gate (Pre-Commit & Incremental PR Diffs): Gitleaks**
+   - `0.387 s` container startup, `1.42–1.93 s` shallow/single-commit latency, `27.6–50.1 MB` container RAM (`>= 38.7 s` `5%` budget on 50c; fits lightweight `128–256 MB` runner sidecars), and `1.78x` speed advantage on large trees like `owasp-wrongsecrets` keep PR checks responsive—provided CI hooks scan incremental commit ranges rather than unpacking deep loose-object histories on WSL 2 bind mounts. Add `configs/gitleaks_postgres.toml` for database URIs (`99.88%` synthetic recall); a `docs/` allowlist could suppress documentation alerts (not benchmarked), while `tests/` should stay scanned because it holds 194 of the 1,622 synthetic secrets and WrongSecrets fixtures such as `RSAprivatekey.pem`.
+2. **Tier 2 — Centralized Audit Tier (Scheduled Full-History Scans & Incident Response): TruffleHog**
+   - Typed detectors, recursive Base64 decoding, PostgreSQL/JDBC URI coverage (catching query-parameter JDBC credentials such as WrongSecrets `Challenge58.java`), **zero alerts on clean code**, and **`7.42 s` (`861.06 c/s`) speed on packed `5,173`-commit `flask-history`** make TruffleHog ideal for scheduled audits—provided CI jobs allocate **`>= 1 GB` container RAM** (`382–635 MB` observed working set, ideally with live verification enabled where egress permits).
 
 ### Custom PostgreSQL Rule Verification
 Extending Gitleaks' default configuration ([`configs/gitleaks_postgres.toml`](configs/gitleaks_postgres.toml), `[extend] useDefault = true`, evaluated via [`src/evaluation/custom_pg_rule.py`](src/evaluation/custom_pg_rule.py) and saved to [`results/custom_pg_rule.json`](results/custom_pg_rule.json)) with the `postgres-connection-uri` regex (``postgres(?:ql)?://[^\s:/?#]+:[^\s@/?#]+@[^\s/?#"'\`),;]+``) closes the synthetic recall gap completely:

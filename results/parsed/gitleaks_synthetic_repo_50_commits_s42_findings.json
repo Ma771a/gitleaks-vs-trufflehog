@@ -67,18 +67,18 @@
     "repo": "synthetic_repo_50_commits_s42",
     "file_path": "config/settings.json",
     "commit_hash": "648838c69e3954a5708ccc5dbe46c6366a38a418",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIA2ZTVIUOKYZFG4WKP",
-    "line_number": 11
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 12
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_50_commits_s42",
     "file_path": "config/settings.json",
     "commit_hash": "648838c69e3954a5708ccc5dbe46c6366a38a418",
-    "secret_type": "generic-api-key",
-    "secret_value": "9lxXYTrZMH4WZHux6vvfNv7YuReZmebGZupF/uiT",
-    "line_number": 12
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIA2ZTVIUOKYZFG4WKP",
+    "line_number": 11
   },
   {
     "scanner": "gitleaks",

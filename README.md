@@ -32,8 +32,8 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
    - **Vulnerability benchmark:** `OWASP/wrongsecrets` (pinned commit `0beb10edef918533dd7a6b01045e163d53caa701`, `263.92 MB`) scored against a 24-target curated manifest.
 
 3. **Execution Protocol & Fairness:**
-   - **Containerized primary runner:** Official pinned Docker images (`zricethezav/gitleaks:v8.30.1` and `trufflesecurity/trufflehog:3.97.9`) with CPU allocation limited via `DOCKER_CPU_LIMIT = 2` (`--cpus=2`), Linux cgroup memory monitoring (`memory.peak` / `memory.current`), and `docker stats` fallback.
-   - **Local-binary fallback:** Host executables (`bin/gitleaks.exe` and `bin/trufflehog.exe` or system `PATH`) with `psutil` 10 ms RSS monitoring across parent and child processes when Docker is unavailable. *(Note: the recorded results in `results/` were collected on Windows 11 in local-binary mode without OS CPU pinning.)*
+   - **Containerized primary runner (used for all reported results):** Official pinned Docker images (`zricethezav/gitleaks:v8.30.1` `@sha256:c00b6bd...` and `trufflesecurity/trufflehog:3.97.9` `@sha256:52e67fe...`) running via Docker Desktop (`WSL 2` Linux engine) with CPU allocation constrained by `DOCKER_CPU_LIMIT = 2` (`--cpus=2`). Container working-set memory (`usage - inactive_file`, matching `docker stats`) is tracked from Linux cgroups (`memory.peak` / `memory.current` at `50 ms`), the Windows Docker Engine named-pipe one-shot API (`50 ms` for fast-exiting containers such as `flask-sample`), or `docker stats` (`500 ms` fallback).
+   - **Local-binary fallback:** Host executables (`bin/gitleaks.exe` and `bin/trufflehog.exe` or system `PATH`) with `psutil` 10 ms RSS monitoring across parent and child processes when Docker is unavailable.
    - **Clean separation of timing and memory:** `1` discarded warm-up run (Run 0) + `5` shuffled measured runs (Runs 1–5) executed unmonitored, followed by `3` dedicated post-timing memory-monitored runs (`MEMORY_RUNS = 3`, tagged `phase = "memory"`).
    - **Startup baseline subtraction** (`BASELINE_RUNS = 5` measured empty version invocations—`gitleaks version` and `trufflehog --version`—out of `6` total runs with the first warm-up discarded) and offline execution flags (`--no-verification`, `--no-update` for TruffleHog; `--no-banner`, `--redact=0` for Gitleaks).
 
@@ -92,7 +92,7 @@ Detailed empirical findings, statistical interpretations, and DevSecOps trade-of
 │   │   ├── generate_synthetic.py  # Seeded synthetic repo & ground-truth generator
 │   │   └── benchmark_manifest.py  # Curated WrongSecrets and Flask manifests
 │   ├── scanners/
-│   │   ├── base.py                # Abstract runner, Docker cgroup & psutil RSS monitors
+│   │   ├── base.py                # Abstract runner, Docker container & psutil RSS monitors
 │   │   ├── gitleaks.py            # Gitleaks wrapper & JSON report parser
 │   │   └── trufflehog.py          # TruffleHog wrapper & NDJSON stream parser
 │   ├── evaluation/

@@ -1,25 +1,5 @@
 [
  {
-  "RuleID": "generic-api-key",
-  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
-  "StartLine": 61,
-  "EndLine": 61,
-  "StartColumn": 2,
-  "EndColumn": 67,
-  "Match": "aws_secret_access_key = \"jjPs6nPwq/D2OFsWnXVSoTYEzqfs9B609gEa03ex\"",
-  "Secret": "jjPs6nPwq/D2OFsWnXVSoTYEzqfs9B609gEa03ex",
-  "File": "src/utils/helpers.py",
-  "SymlinkFile": "",
-  "Commit": "76844ff0babaa716cf6f93b152207f1f074c2b2d",
-  "Entropy": 4.803056,
-  "Author": "Benchmark Bot",
-  "Email": "benchmark-bot@test.local",
-  "Date": "2026-11-24T14:17:06Z",
-  "Message": "Commit 50: chore updates and refactoring",
-  "Tags": [],
-  "Fingerprint": "76844ff0babaa716cf6f93b152207f1f074c2b2d:src/utils/helpers.py:generic-api-key:61"
- },
- {
   "RuleID": "aws-access-token",
   "Description": "Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.",
   "StartLine": 60,
@@ -38,6 +18,26 @@
   "Message": "Commit 50: chore updates and refactoring",
   "Tags": [],
   "Fingerprint": "76844ff0babaa716cf6f93b152207f1f074c2b2d:src/utils/helpers.py:aws-access-token:60"
+ },
+ {
+  "RuleID": "generic-api-key",
+  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "StartLine": 61,
+  "EndLine": 61,
+  "StartColumn": 2,
+  "EndColumn": 67,
+  "Match": "aws_secret_access_key = \"jjPs6nPwq/D2OFsWnXVSoTYEzqfs9B609gEa03ex\"",
+  "Secret": "jjPs6nPwq/D2OFsWnXVSoTYEzqfs9B609gEa03ex",
+  "File": "src/utils/helpers.py",
+  "SymlinkFile": "",
+  "Commit": "76844ff0babaa716cf6f93b152207f1f074c2b2d",
+  "Entropy": 4.803056,
+  "Author": "Benchmark Bot",
+  "Email": "benchmark-bot@test.local",
+  "Date": "2026-11-24T14:17:06Z",
+  "Message": "Commit 50: chore updates and refactoring",
+  "Tags": [],
+  "Fingerprint": "76844ff0babaa716cf6f93b152207f1f074c2b2d:src/utils/helpers.py:generic-api-key:61"
  },
  {
   "RuleID": "private-key",

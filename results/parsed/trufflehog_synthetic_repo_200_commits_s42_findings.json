@@ -48,24 +48,6 @@
     "scanner": "trufflehog",
     "repo": "synthetic_repo_200_commits_s42",
     "file_path": "src/utils/helpers.py",
-    "commit_hash": "56972ba2c35a99c5fad9f92dc4a5bb69eaba0f67",
-    "secret_type": "AWS",
-    "secret_value": "AKIACSFY24KXV54OJUEZ",
-    "line_number": 139
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_200_commits_s42",
-    "file_path": ".env.example",
-    "commit_hash": "65ffe3d9bff6c2addc6b6495cc09f579010307ce",
-    "secret_type": "Slack",
-    "secret_value": "xoxb-111111111111-222222222222-HAK3iS0uGRo2KEMKfXRHXApv",
-    "line_number": 187
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_200_commits_s42",
-    "file_path": "src/utils/helpers.py",
     "commit_hash": "b31c6fa7f7757d5440d8678300cbb3536de3bb58",
     "secret_type": "Github",
     "secret_value": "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",
@@ -79,6 +61,24 @@
     "secret_type": "Github",
     "secret_value": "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",
     "line_number": 221
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_200_commits_s42",
+    "file_path": "src/utils/helpers.py",
+    "commit_hash": "56972ba2c35a99c5fad9f92dc4a5bb69eaba0f67",
+    "secret_type": "AWS",
+    "secret_value": "AKIACSFY24KXV54OJUEZ",
+    "line_number": 139
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_200_commits_s42",
+    "file_path": ".env.example",
+    "commit_hash": "65ffe3d9bff6c2addc6b6495cc09f579010307ce",
+    "secret_type": "Slack",
+    "secret_value": "xoxb-111111111111-222222222222-HAK3iS0uGRo2KEMKfXRHXApv",
+    "line_number": 187
   },
   {
     "scanner": "trufflehog",
@@ -290,20 +290,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_200_commits_s42",
-    "file_path": "src/app.py",
-    "commit_hash": "cb7f21718b3f952edc22376f2f9e3f801703511f",
-    "secret_type": "PrivateKey",
-    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQCw8r9RJq8dg8BBtd1jRelr0YckYBfBXtqetVxZgcQhmSVcgxQX\nmyBu/rdVJalXAt+IHbKpspS9VfSOdJ9YrwqOGfd+j/NNuXQ9p01O+xBQSWlxdQ5S\nAcPuRcTM3G+MMuN2bd4Z0KuHvLpYKx4KyfL7W9b3msGJNJiqaBMb6O8x2QIDAQAB\nAoGAOy72Do6Bw71tcI0Dn1Ci4g0Sxnfdei/fr3W5jbZ5g0NV27t73Ollz7oiV7hh\nC1lKqpxERb4VQb6eLYeURHVHcfGIJr8IvdR5Ug3EmO9YQbpZ84ignymCKq7d/Ud4\nuCY0T13n4yFkjFOtW1oLGIbdq+U57TQg8K0/CYVNlqBu2oECQQDcPS1pEgr/4F3M\n15xciNEdKiAKCpM3Ln4XCWrwWHflg07/U56L0DE/4IjHiWh+MCakpK0i4Ag3S6UX\nI1+4Ut+7AkEAza4TB64Y5ocXdIrr8Iwn4M5KqTDf7zFrIA41AwEIursXJiQRxVPj\n2HyT4XMn4P2o9MrtnvThnjEZck02m25pewJBAII13VJAq6YqpeqFE1oWPeRLUpP9\nOpqmbz/5fnNJKuHUJ3GHo7Yvyd5lRxkJ4XCx0TcIcaCr6c+fdqTecipNPR8CQDkL\n2+lYZz2hIGdJlLEOHo1iiiCtFp8gBMdKSXfA1Kv98ii4/ljNsLc9rkJsjxX/JNpo\nYkmhP+aBVb53Hfs0P3sCQQCOJUScAjAJRa+MwyNH3zB2qr3Oz0GiZ02O3Tot0vkq\nYbt5TP0HWw36fyCmS8jxssHCqF16fa7linUm2neq0lyN\n-----END RSA PRIVATE KEY-----",
-    "line_number": 12
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_200_commits_s42",
     "file_path": "tests/test_service.py",
     "commit_hash": "61445e4ebbc223563a1b72cc4eebf7e605535eb9",
     "secret_type": "Github",
     "secret_value": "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",
     "line_number": 23
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_200_commits_s42",
+    "file_path": "src/app.py",
+    "commit_hash": "cb7f21718b3f952edc22376f2f9e3f801703511f",
+    "secret_type": "PrivateKey",
+    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQCw8r9RJq8dg8BBtd1jRelr0YckYBfBXtqetVxZgcQhmSVcgxQX\nmyBu/rdVJalXAt+IHbKpspS9VfSOdJ9YrwqOGfd+j/NNuXQ9p01O+xBQSWlxdQ5S\nAcPuRcTM3G+MMuN2bd4Z0KuHvLpYKx4KyfL7W9b3msGJNJiqaBMb6O8x2QIDAQAB\nAoGAOy72Do6Bw71tcI0Dn1Ci4g0Sxnfdei/fr3W5jbZ5g0NV27t73Ollz7oiV7hh\nC1lKqpxERb4VQb6eLYeURHVHcfGIJr8IvdR5Ug3EmO9YQbpZ84ignymCKq7d/Ud4\nuCY0T13n4yFkjFOtW1oLGIbdq+U57TQg8K0/CYVNlqBu2oECQQDcPS1pEgr/4F3M\n15xciNEdKiAKCpM3Ln4XCWrwWHflg07/U56L0DE/4IjHiWh+MCakpK0i4Ag3S6UX\nI1+4Ut+7AkEAza4TB64Y5ocXdIrr8Iwn4M5KqTDf7zFrIA41AwEIursXJiQRxVPj\n2HyT4XMn4P2o9MrtnvThnjEZck02m25pewJBAII13VJAq6YqpeqFE1oWPeRLUpP9\nOpqmbz/5fnNJKuHUJ3GHo7Yvyd5lRxkJ4XCx0TcIcaCr6c+fdqTecipNPR8CQDkL\n2+lYZz2hIGdJlLEOHo1iiiCtFp8gBMdKSXfA1Kv98ii4/ljNsLc9rkJsjxX/JNpo\nYkmhP+aBVb53Hfs0P3sCQQCOJUScAjAJRa+MwyNH3zB2qr3Oz0GiZ02O3Tot0vkq\nYbt5TP0HWw36fyCmS8jxssHCqF16fa7linUm2neq0lyN\n-----END RSA PRIVATE KEY-----",
+    "line_number": 12
   },
   {
     "scanner": "trufflehog",

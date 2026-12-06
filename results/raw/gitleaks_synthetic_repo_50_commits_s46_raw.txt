@@ -80,26 +80,6 @@
   "Fingerprint": "5bb2f92a53450ea1775cbd4f209d895cae83cd7b:services/auth.go:private-key:25"
  },
  {
-  "RuleID": "private-key",
-  "Description": "Identified a Private Key, which may compromise cryptographic security and sensitive data encryption.",
-  "StartLine": 24,
-  "EndLine": 38,
-  "StartColumn": 2,
-  "EndColumn": 30,
-  "Match": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQDC1ngWsNJMChMXqn6evr/J14zF35znUnyJ/+3ql6B2HTyIqW0g\n7e9eWTXxElq8D8kmCoA6W/YbsJeBeLFYBCDCkPCEZsVgCp2G2dJmvLNk3iz4vmNH\nVjqJsAT/X2dMm7udhNU5R38kuaLu36nl86vPlNid3CaSiNMCBS44N+nWWwIDAQAB\nAoGAA9dOjsP1oWIhdjn6PQ7toQEK2WvLIBRUODQ/cHyEwU9aPid460lFisqfcZ03\nBLYa9REH7h6Z/3m/wuGqPV33d1WZTdyTldXFJMZFmG2T0SfRBT+Jp91Gdwrp9lh+\nbgQwLuBj9PCaa0yivvP6czqguXHIqbsSunLgS+H2PZ79fWECQQD/m/4olzFhTjnA\nlUEuRkP5SogiRUhb/6wXHyBR/OLrfLMpxOZ1+1sOAgo1uDRUf7TXsHqqbro0eZwa\nDhTCJAPHAkEAwyKzC/Y5fSDT84S8TvjfLvR1QTBX9QNSn9T6TkCzq9jb+c8Rt3ys\niFmkt+6uPOci9c3hdpSroK89167iObawzQJAO5dznqT5FzV0k2h4pMAu8rykllDO\nuNwXk+Bm2ZZ6lOoinvdPv2vVY6OoG7QRRy3qzGpRftCHytobQZvMzSI2WwJAX5tq\nulujgylIb7IDSXYqc6kWoh/7mHJOUz1Yfmq5HWOdM+I+vfX52ryBNhVdjT16JZD/\n/MeO56W02S44bSqTqQJBAIieHn8pahaZqQQUuIEZrTZuKFyxI2mK7Ipl3JBJABbu\n8tAYheP5RB9hUxn0Itsz+ofQ8pJ+HB7sPgrR4cbbhIE=\n-----END RSA PRIVATE KEY-----",
-  "Secret": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQDC1ngWsNJMChMXqn6evr/J14zF35znUnyJ/+3ql6B2HTyIqW0g\n7e9eWTXxElq8D8kmCoA6W/YbsJeBeLFYBCDCkPCEZsVgCp2G2dJmvLNk3iz4vmNH\nVjqJsAT/X2dMm7udhNU5R38kuaLu36nl86vPlNid3CaSiNMCBS44N+nWWwIDAQAB\nAoGAA9dOjsP1oWIhdjn6PQ7toQEK2WvLIBRUODQ/cHyEwU9aPid460lFisqfcZ03\nBLYa9REH7h6Z/3m/wuGqPV33d1WZTdyTldXFJMZFmG2T0SfRBT+Jp91Gdwrp9lh+\nbgQwLuBj9PCaa0yivvP6czqguXHIqbsSunLgS+H2PZ79fWECQQD/m/4olzFhTjnA\nlUEuRkP5SogiRUhb/6wXHyBR/OLrfLMpxOZ1+1sOAgo1uDRUf7TXsHqqbro0eZwa\nDhTCJAPHAkEAwyKzC/Y5fSDT84S8TvjfLvR1QTBX9QNSn9T6TkCzq9jb+c8Rt3ys\niFmkt+6uPOci9c3hdpSroK89167iObawzQJAO5dznqT5FzV0k2h4pMAu8rykllDO\nuNwXk+Bm2ZZ6lOoinvdPv2vVY6OoG7QRRy3qzGpRftCHytobQZvMzSI2WwJAX5tq\nulujgylIb7IDSXYqc6kWoh/7mHJOUz1Yfmq5HWOdM+I+vfX52ryBNhVdjT16JZD/\n/MeO56W02S44bSqTqQJBAIieHn8pahaZqQQUuIEZrTZuKFyxI2mK7Ipl3JBJABbu\n8tAYheP5RB9hUxn0Itsz+ofQ8pJ+HB7sPgrR4cbbhIE=\n-----END RSA PRIVATE KEY-----",
-  "File": "deployment/deploy.yaml",
-  "SymlinkFile": "",
-  "Commit": "c512949cabbd22a0987057c9236e4633985ad781",
-  "Entropy": 6.0078597,
-  "Author": "Benchmark Bot",
-  "Email": "benchmark-bot@test.local",
-  "Date": "2026-11-24T14:21:17Z",
-  "Message": "Commit 11: chore updates and refactoring",
-  "Tags": [],
-  "Fingerprint": "c512949cabbd22a0987057c9236e4633985ad781:deployment/deploy.yaml:private-key:24"
- },
- {
   "RuleID": "slack-bot-token",
   "Description": "Identified a Slack Bot token, which may compromise bot integrations and communication channel security.",
   "StartLine": 53,
@@ -118,5 +98,25 @@
   "Message": "Commit 12: chore updates and refactoring",
   "Tags": [],
   "Fingerprint": "8a1d8a46aee9a864e257c2538642d5c75310a293:deployment/deploy.yaml:slack-bot-token:53"
+ },
+ {
+  "RuleID": "private-key",
+  "Description": "Identified a Private Key, which may compromise cryptographic security and sensitive data encryption.",
+  "StartLine": 24,
+  "EndLine": 38,
+  "StartColumn": 2,
+  "EndColumn": 30,
+  "Match": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQDC1ngWsNJMChMXqn6evr/J14zF35znUnyJ/+3ql6B2HTyIqW0g\n7e9eWTXxElq8D8kmCoA6W/YbsJeBeLFYBCDCkPCEZsVgCp2G2dJmvLNk3iz4vmNH\nVjqJsAT/X2dMm7udhNU5R38kuaLu36nl86vPlNid3CaSiNMCBS44N+nWWwIDAQAB\nAoGAA9dOjsP1oWIhdjn6PQ7toQEK2WvLIBRUODQ/cHyEwU9aPid460lFisqfcZ03\nBLYa9REH7h6Z/3m/wuGqPV33d1WZTdyTldXFJMZFmG2T0SfRBT+Jp91Gdwrp9lh+\nbgQwLuBj9PCaa0yivvP6czqguXHIqbsSunLgS+H2PZ79fWECQQD/m/4olzFhTjnA\nlUEuRkP5SogiRUhb/6wXHyBR/OLrfLMpxOZ1+1sOAgo1uDRUf7TXsHqqbro0eZwa\nDhTCJAPHAkEAwyKzC/Y5fSDT84S8TvjfLvR1QTBX9QNSn9T6TkCzq9jb+c8Rt3ys\niFmkt+6uPOci9c3hdpSroK89167iObawzQJAO5dznqT5FzV0k2h4pMAu8rykllDO\nuNwXk+Bm2ZZ6lOoinvdPv2vVY6OoG7QRRy3qzGpRftCHytobQZvMzSI2WwJAX5tq\nulujgylIb7IDSXYqc6kWoh/7mHJOUz1Yfmq5HWOdM+I+vfX52ryBNhVdjT16JZD/\n/MeO56W02S44bSqTqQJBAIieHn8pahaZqQQUuIEZrTZuKFyxI2mK7Ipl3JBJABbu\n8tAYheP5RB9hUxn0Itsz+ofQ8pJ+HB7sPgrR4cbbhIE=\n-----END RSA PRIVATE KEY-----",
+  "Secret": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQDC1ngWsNJMChMXqn6evr/J14zF35znUnyJ/+3ql6B2HTyIqW0g\n7e9eWTXxElq8D8kmCoA6W/YbsJeBeLFYBCDCkPCEZsVgCp2G2dJmvLNk3iz4vmNH\nVjqJsAT/X2dMm7udhNU5R38kuaLu36nl86vPlNid3CaSiNMCBS44N+nWWwIDAQAB\nAoGAA9dOjsP1oWIhdjn6PQ7toQEK2WvLIBRUODQ/cHyEwU9aPid460lFisqfcZ03\nBLYa9REH7h6Z/3m/wuGqPV33d1WZTdyTldXFJMZFmG2T0SfRBT+Jp91Gdwrp9lh+\nbgQwLuBj9PCaa0yivvP6czqguXHIqbsSunLgS+H2PZ79fWECQQD/m/4olzFhTjnA\nlUEuRkP5SogiRUhb/6wXHyBR/OLrfLMpxOZ1+1sOAgo1uDRUf7TXsHqqbro0eZwa\nDhTCJAPHAkEAwyKzC/Y5fSDT84S8TvjfLvR1QTBX9QNSn9T6TkCzq9jb+c8Rt3ys\niFmkt+6uPOci9c3hdpSroK89167iObawzQJAO5dznqT5FzV0k2h4pMAu8rykllDO\nuNwXk+Bm2ZZ6lOoinvdPv2vVY6OoG7QRRy3qzGpRftCHytobQZvMzSI2WwJAX5tq\nulujgylIb7IDSXYqc6kWoh/7mHJOUz1Yfmq5HWOdM+I+vfX52ryBNhVdjT16JZD/\n/MeO56W02S44bSqTqQJBAIieHn8pahaZqQQUuIEZrTZuKFyxI2mK7Ipl3JBJABbu\n8tAYheP5RB9hUxn0Itsz+ofQ8pJ+HB7sPgrR4cbbhIE=\n-----END RSA PRIVATE KEY-----",
+  "File": "deployment/deploy.yaml",
+  "SymlinkFile": "",
+  "Commit": "c512949cabbd22a0987057c9236e4633985ad781",
+  "Entropy": 6.0078597,
+  "Author": "Benchmark Bot",
+  "Email": "benchmark-bot@test.local",
+  "Date": "2026-11-24T14:21:17Z",
+  "Message": "Commit 11: chore updates and refactoring",
+  "Tags": [],
+  "Fingerprint": "c512949cabbd22a0987057c9236e4633985ad781:deployment/deploy.yaml:private-key:24"
  }
 ]

@@ -5,6 +5,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -34,6 +35,18 @@ def _portable_path(path: Path) -> str:
     if resolved.is_relative_to(base):
         return resolved.relative_to(base).as_posix()
     return str(path)
+
+
+def _write_text_retry(path: Path, content: str, retries: int = 5, delay: float = 0.25) -> None:
+    """Retries text writes briefly to absorb transient Windows/OneDrive file locks."""
+    for attempt in range(retries):
+        try:
+            path.write_text(content, encoding="utf-8")
+            return
+        except OSError:
+            if attempt == retries - 1:
+                raise
+            time.sleep(delay * (attempt + 1))
 
 _UNIT_MB = {
     "b": 1 / (1024 * 1024), "kib": 1 / 1024, "kb": 1 / 1000,
@@ -133,6 +146,7 @@ class DockerMemoryMonitor:
     CGROUP_POLL_SEC = 0.05
     STATS_POLL_SEC = 0.5
     RESOLVE_DEADLINE_SEC = 2.0
+    _WIN_PIPE = r"\\.\pipe\docker_engine"
 
     def __init__(self, container_name: str):
         self.container_name = container_name
@@ -190,6 +204,44 @@ class DockerMemoryMonitor:
             pass
         return 0.0
 
+    @classmethod
+    def _has_win_pipe(cls) -> bool:
+        if sys.platform != "win32":
+            return False
+        try:
+            with open(cls._WIN_PIPE, "r+b", buffering=0):
+                return True
+        except OSError:
+            return False
+
+    def _read_pipe_stats_mb(self) -> float:
+        try:
+            with open(self._WIN_PIPE, "r+b", buffering=0) as p:
+                req = (
+                    f"GET /containers/{self.container_name}/stats"
+                    "?stream=false&one-shot=true HTTP/1.0\r\nHost: localhost\r\n\r\n"
+                ).encode("ascii")
+                p.write(req)
+                chunks: List[bytes] = []
+                while True:
+                    chunk = p.read(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+            hdr, sep, body = b"".join(chunks).partition(b"\r\n\r\n")
+            if not sep or b"200 OK" not in hdr or not body:
+                return 0.0
+            mem_stats = json.loads(body).get("memory_stats") or {}
+            usage = int(mem_stats.get("usage", 0) or 0)
+            if usage <= 0:
+                return 0.0
+            stats = mem_stats.get("stats") or {}
+            reclaimable = int(stats.get("inactive_file", stats.get("total_inactive_file", 0)) or 0)
+            used = max(0, usage - reclaimable)
+            return round(used / (1024 * 1024), 2)
+        except Exception:
+            return 0.0
+
     def _record(self, mb: float) -> None:
         self.peak_memory_mb = max(self.peak_memory_mb, mb)
 
@@ -202,11 +254,22 @@ class DockerMemoryMonitor:
                     time.sleep(0.05)
 
         if self.cgroup_dir is not None:
-            while not self._stop.wait(self.CGROUP_POLL_SEC):
+            while True:
                 self._record(self._read_cgroup_mb())
+                if self._stop.wait(self.CGROUP_POLL_SEC):
+                    break
+        elif self._has_win_pipe():
+            while True:
+                self._record(self._read_pipe_stats_mb())
+                if self._stop.wait(self.CGROUP_POLL_SEC):
+                    break
         else:
-            while not self._stop.wait(self.STATS_POLL_SEC):
-                self._record(self._read_stats_mb())
+            while not self._stop.is_set():
+                mb = self._read_stats_mb()
+                self._record(mb)
+                interval = 0.05 if mb == 0.0 else self.STATS_POLL_SEC
+                if self._stop.wait(interval):
+                    break
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._monitor, daemon=True)
@@ -413,7 +476,7 @@ class BaseScanner(abc.ABC):
     def _persist(self, repo_name: str, raw: str) -> Tuple[Path, Path]:
         raw_file = RAW_RESULTS_DIR / f"{self.name}_{repo_name}_raw.txt"
         parsed_file = PARSED_RESULTS_DIR / f"{self.name}_{repo_name}_findings.json"
-        raw_file.write_text(raw, encoding="utf-8")
+        _write_text_retry(raw_file, raw)
         return raw_file, parsed_file
 
     # ---- public API -----------------------------------------------------
@@ -481,7 +544,7 @@ class BaseScanner(abc.ABC):
         findings: List[Dict[str, Any]] = []
         if run.status == "SUCCESS":
             findings = self.parse_findings(raw, repo_name)
-            parsed_file.write_text(json.dumps(findings, indent=2), encoding="utf-8")
+            _write_text_retry(parsed_file, json.dumps(findings, indent=2))
         else:
             parsed_file.unlink(missing_ok=True)
             print(f"{self.name} on {repo_name}: {run.status} (exit {run.exit_code}) "

@@ -47,20 +47,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_50_commits_s44",
-    "file_path": "services/auth.go",
-    "commit_hash": "bc16fba8ca3cbc2c0616fa3ac1659fd333e988da",
-    "secret_type": "PrivateKey",
-    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQD2J47UZw2BCb/LYcWOC9AD56JWJ7jdpHHJFwwzqcY577Fjbl+Y\nIY4Q0Ur0YuIHEX6nihaGCMocEdMUBeQHXiSV0hX07EAsUlz9iNABCofJQoHt9IVa\nCwgp8BftRiLIpiSjIXce5yKKvvd3qVdmBwbGxQ3OCpDPQtEBq1UGld07IQIDAQAB\nAoGAQiVxKTykEVfYVUPpvXkJJfN52SMFd3H4Laxm1/84SFtT1L9VKuFhdr13IeLs\nkC+wVD80PEJiZVaY3RmUJDK1K5KAxKhDFXDEtidRIbSYOgyWJrdSPs9W4Bg0ZKtw\nYCNeAtlF/58LP6v9u1Qbpr9RPCqQ6v5VwNJf7c4/McjGKl0CQQD/WNT2JajP+X2N\nQ6jiE5J3j4swCPB7vANZDV3w6d1Ecf4oKz4TKEwc0KV3agOHX3zBaKkXCKtgW2/g\nCMsVhaRbAkEA9si1P9mvkjspotuRN53LEQJbXJSgxmFeFrUD41CPzmYMlb0w1emp\nrP1qtoOIdByiWsoWcLkCWOt085BDHm0HMwJBAM7kviD3IJHqt9T3BmavrxRa5U81\nXw0SqK/GCeDCzLrBlkobx38kPo92ayuXZWaRcvcPAzqblqhLThl7Znl4wFMCQG/J\n1Ui6HCz6fc7W9T4jTVREJAyZCwcyHgPdNYin+qx9T6AY1mFf+ktxdAB/LrWiLu0/\nc9DWDbkn149pPu4uZz8CQD/t2JvWrEQ8Hg8vGp8NEDYF1eQcN60qj1O1oijjEQZN\nG2dX3C9ynSIqcjQzbpjOs5GIrc+7x83GK3n6CyEsFb4=\n-----END RSA PRIVATE KEY-----",
-    "line_number": 43
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_50_commits_s44",
     "file_path": "src/utils/helpers.py",
     "commit_hash": "c91b8e05c2baf5610d1da6688049d8666526a791",
     "secret_type": "Github",
     "secret_value": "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",
     "line_number": 19
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_50_commits_s44",
+    "file_path": "services/auth.go",
+    "commit_hash": "bc16fba8ca3cbc2c0616fa3ac1659fd333e988da",
+    "secret_type": "PrivateKey",
+    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQD2J47UZw2BCb/LYcWOC9AD56JWJ7jdpHHJFwwzqcY577Fjbl+Y\nIY4Q0Ur0YuIHEX6nihaGCMocEdMUBeQHXiSV0hX07EAsUlz9iNABCofJQoHt9IVa\nCwgp8BftRiLIpiSjIXce5yKKvvd3qVdmBwbGxQ3OCpDPQtEBq1UGld07IQIDAQAB\nAoGAQiVxKTykEVfYVUPpvXkJJfN52SMFd3H4Laxm1/84SFtT1L9VKuFhdr13IeLs\nkC+wVD80PEJiZVaY3RmUJDK1K5KAxKhDFXDEtidRIbSYOgyWJrdSPs9W4Bg0ZKtw\nYCNeAtlF/58LP6v9u1Qbpr9RPCqQ6v5VwNJf7c4/McjGKl0CQQD/WNT2JajP+X2N\nQ6jiE5J3j4swCPB7vANZDV3w6d1Ecf4oKz4TKEwc0KV3agOHX3zBaKkXCKtgW2/g\nCMsVhaRbAkEA9si1P9mvkjspotuRN53LEQJbXJSgxmFeFrUD41CPzmYMlb0w1emp\nrP1qtoOIdByiWsoWcLkCWOt085BDHm0HMwJBAM7kviD3IJHqt9T3BmavrxRa5U81\nXw0SqK/GCeDCzLrBlkobx38kPo92ayuXZWaRcvcPAzqblqhLThl7Znl4wFMCQG/J\n1Ui6HCz6fc7W9T4jTVREJAyZCwcyHgPdNYin+qx9T6AY1mFf+ktxdAB/LrWiLu0/\nc9DWDbkn149pPu4uZz8CQD/t2JvWrEQ8Hg8vGp8NEDYF1eQcN60qj1O1oijjEQZN\nG2dX3C9ynSIqcjQzbpjOs5GIrc+7x83GK3n6CyEsFb4=\n-----END RSA PRIVATE KEY-----",
+    "line_number": 43
   },
   {
     "scanner": "trufflehog",

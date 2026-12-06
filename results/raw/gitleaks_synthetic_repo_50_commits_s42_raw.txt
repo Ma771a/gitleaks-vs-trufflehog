@@ -140,26 +140,6 @@
   "Fingerprint": "79b5b4a4e810fd20ccd770965512151be1101df4:config/settings.json:github-pat:23"
  },
  {
-  "RuleID": "aws-access-token",
-  "Description": "Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.",
-  "StartLine": 11,
-  "EndLine": 11,
-  "StartColumn": 23,
-  "EndColumn": 42,
-  "Match": "AKIA2ZTVIUOKYZFG4WKP",
-  "Secret": "AKIA2ZTVIUOKYZFG4WKP",
-  "File": "config/settings.json",
-  "SymlinkFile": "",
-  "Commit": "648838c69e3954a5708ccc5dbe46c6366a38a418",
-  "Entropy": 3.7841837,
-  "Author": "Benchmark Bot",
-  "Email": "benchmark-bot@test.local",
-  "Date": "2026-11-24T14:00:29Z",
-  "Message": "Commit 7: chore updates and refactoring",
-  "Tags": [],
-  "Fingerprint": "648838c69e3954a5708ccc5dbe46c6366a38a418:config/settings.json:aws-access-token:11"
- },
- {
   "RuleID": "generic-api-key",
   "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
   "StartLine": 12,
@@ -178,6 +158,26 @@
   "Message": "Commit 7: chore updates and refactoring",
   "Tags": [],
   "Fingerprint": "648838c69e3954a5708ccc5dbe46c6366a38a418:config/settings.json:generic-api-key:12"
+ },
+ {
+  "RuleID": "aws-access-token",
+  "Description": "Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.",
+  "StartLine": 11,
+  "EndLine": 11,
+  "StartColumn": 23,
+  "EndColumn": 42,
+  "Match": "AKIA2ZTVIUOKYZFG4WKP",
+  "Secret": "AKIA2ZTVIUOKYZFG4WKP",
+  "File": "config/settings.json",
+  "SymlinkFile": "",
+  "Commit": "648838c69e3954a5708ccc5dbe46c6366a38a418",
+  "Entropy": 3.7841837,
+  "Author": "Benchmark Bot",
+  "Email": "benchmark-bot@test.local",
+  "Date": "2026-11-24T14:00:29Z",
+  "Message": "Commit 7: chore updates and refactoring",
+  "Tags": [],
+  "Fingerprint": "648838c69e3954a5708ccc5dbe46c6366a38a418:config/settings.json:aws-access-token:11"
  },
  {
   "RuleID": "slack-bot-token",

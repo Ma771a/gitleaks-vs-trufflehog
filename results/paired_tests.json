@@ -2,34 +2,34 @@
   "synthetic_paired_metrics_overall": {
     "net_time_s": {
       "n_pairs": 20,
-      "hodges_lehmann": 1.7871,
-      "hl_ci95_low": 1.6469,
-      "hl_ci95_high": 1.9354,
-      "ratio_hl": 2.8307,
-      "ratio_ci95_low": 2.447,
-      "ratio_ci95_high": 3.2015,
+      "hodges_lehmann": 1.7385,
+      "hl_ci95_low": 1.3534,
+      "hl_ci95_high": 2.5199,
+      "ratio_hl": 1.2462,
+      "ratio_ci95_low": 1.1847,
+      "ratio_ci95_high": 1.3684,
       "wilcoxon_p": 2e-06,
       "wilcoxon_p_adjusted": 1.2e-05
     },
     "throughput_cps": {
       "n_pairs": 20,
-      "hodges_lehmann": -183.915,
-      "hl_ci95_low": -223.995,
-      "hl_ci95_high": -150.54,
-      "ratio_hl": 0.3533,
-      "ratio_ci95_low": 0.3124,
-      "ratio_ci95_high": 0.4087,
+      "hodges_lehmann": -7.3575,
+      "hl_ci95_low": -8.8754,
+      "hl_ci95_high": -5.94,
+      "ratio_hl": 0.8024,
+      "ratio_ci95_low": 0.7308,
+      "ratio_ci95_high": 0.8441,
       "wilcoxon_p": 2e-06,
       "wilcoxon_p_adjusted": 1.2e-05
     },
     "peak_ram_mb": {
       "n_pairs": 20,
-      "hodges_lehmann": 187.7525,
-      "hl_ci95_low": 185.62,
-      "hl_ci95_high": 189.94,
-      "ratio_hl": 2.9784,
-      "ratio_ci95_low": 2.9514,
-      "ratio_ci95_high": 3.0016,
+      "hodges_lehmann": 352.8275,
+      "hl_ci95_low": 350.52,
+      "hl_ci95_high": 354.2275,
+      "ratio_hl": 12.6532,
+      "ratio_ci95_low": 11.8181,
+      "ratio_ci95_high": 13.4135,
       "wilcoxon_p": 2e-06,
       "wilcoxon_p_adjusted": 1.2e-05
     },
@@ -62,30 +62,30 @@
     "50": {
       "net_time_s": {
         "n_pairs": 5,
-        "hodges_lehmann": 1.3915,
-        "hl_ci95_low": 1.3649,
-        "hl_ci95_high": 1.4389,
-        "ratio_hl": 4.006,
-        "ratio_ci95_low": 3.8195,
-        "ratio_ci95_high": 4.2859
+        "hodges_lehmann": 0.9351,
+        "hl_ci95_low": 0.9227,
+        "hl_ci95_high": 0.9847,
+        "ratio_hl": 1.5956,
+        "ratio_ci95_low": 1.5842,
+        "ratio_ci95_high": 1.6125
       },
       "throughput_cps": {
         "n_pairs": 5,
-        "hodges_lehmann": -82.29,
-        "hl_ci95_low": -89.305,
-        "hl_ci95_high": -77.795,
-        "ratio_hl": 0.2496,
-        "ratio_ci95_low": 0.2333,
-        "ratio_ci95_high": 0.2618
+        "hodges_lehmann": -12.1,
+        "hl_ci95_low": -12.62,
+        "hl_ci95_high": -11.31,
+        "ratio_hl": 0.6267,
+        "ratio_ci95_low": 0.6201,
+        "ratio_ci95_high": 0.6313
       },
       "peak_ram_mb": {
         "n_pairs": 5,
-        "hodges_lehmann": 182.395,
-        "hl_ci95_low": 180.99,
-        "hl_ci95_high": 184.69,
-        "ratio_hl": 2.9157,
-        "ratio_ci95_low": 2.8837,
-        "ratio_ci95_high": 2.9874
+        "hodges_lehmann": 354.835,
+        "hl_ci95_low": 353.98,
+        "hl_ci95_high": 355.49,
+        "ratio_hl": 13.8911,
+        "ratio_ci95_low": 13.6953,
+        "ratio_ci95_high": 14.0155
       },
       "recall": {
         "n_pairs": 5,
@@ -109,30 +109,30 @@
     "200": {
       "net_time_s": {
         "n_pairs": 5,
-        "hodges_lehmann": 1.7125,
-        "hl_ci95_low": 1.5987,
-        "hl_ci95_high": 1.869,
-        "ratio_hl": 3.1491,
-        "ratio_ci95_low": 3.0173,
-        "ratio_ci95_high": 3.3412
+        "hodges_lehmann": 1.3213,
+        "hl_ci95_low": 1.2631,
+        "hl_ci95_high": 1.3712,
+        "ratio_hl": 1.2576,
+        "ratio_ci95_low": 1.2466,
+        "ratio_ci95_high": 1.2719
       },
       "throughput_cps": {
         "n_pairs": 5,
-        "hodges_lehmann": -171.5,
-        "hl_ci95_low": -204.165,
-        "hl_ci95_high": -145.97,
-        "ratio_hl": 0.3176,
-        "ratio_ci95_low": 0.2993,
-        "ratio_ci95_high": 0.3314
+        "hodges_lehmann": -8.095,
+        "hl_ci95_low": -8.525,
+        "hl_ci95_high": -7.765,
+        "ratio_hl": 0.7952,
+        "ratio_ci95_low": 0.7861,
+        "ratio_ci95_high": 0.8022
       },
       "peak_ram_mb": {
         "n_pairs": 5,
-        "hodges_lehmann": 185.735,
-        "hl_ci95_low": 184.35,
-        "hl_ci95_high": 186.4,
-        "ratio_hl": 2.9624,
-        "ratio_ci95_low": 2.9238,
-        "ratio_ci95_high": 2.9997
+        "hodges_lehmann": 354.85,
+        "hl_ci95_low": 354.485,
+        "hl_ci95_high": 355.35,
+        "ratio_hl": 13.7289,
+        "ratio_ci95_low": 13.6186,
+        "ratio_ci95_high": 13.8477
       },
       "recall": {
         "n_pairs": 5,
@@ -156,30 +156,30 @@
     "500": {
       "net_time_s": {
         "n_pairs": 5,
-        "hodges_lehmann": 1.8536,
-        "hl_ci95_low": 1.7132,
-        "hl_ci95_high": 2.0156,
-        "ratio_hl": 2.4461,
-        "ratio_ci95_low": 2.4038,
-        "ratio_ci95_high": 2.549
+        "hodges_lehmann": 2.1039,
+        "hl_ci95_low": 1.9098,
+        "hl_ci95_high": 2.3491,
+        "ratio_hl": 1.1625,
+        "ratio_ci95_low": 1.1531,
+        "ratio_ci95_high": 1.1673
       },
       "throughput_cps": {
         "n_pairs": 5,
-        "hodges_lehmann": -237.925,
-        "hl_ci95_low": -254.525,
-        "hl_ci95_high": -218.78,
-        "ratio_hl": 0.4088,
-        "ratio_ci95_low": 0.3923,
-        "ratio_ci95_high": 0.416
+        "hodges_lehmann": -5.33,
+        "hl_ci95_low": -5.53,
+        "hl_ci95_high": -4.995,
+        "ratio_hl": 0.8601,
+        "ratio_ci95_low": 0.8565,
+        "ratio_ci95_high": 0.8672
       },
       "peak_ram_mb": {
         "n_pairs": 5,
-        "hodges_lehmann": 188.855,
-        "hl_ci95_low": 187.81,
-        "hl_ci95_high": 190.135,
-        "ratio_hl": 2.9964,
-        "ratio_ci95_low": 2.9568,
-        "ratio_ci95_high": 3.0315
+        "hodges_lehmann": 352.42,
+        "hl_ci95_low": 351.73,
+        "hl_ci95_high": 352.875,
+        "ratio_hl": 12.289,
+        "ratio_ci95_low": 12.1086,
+        "ratio_ci95_high": 12.485
       },
       "recall": {
         "n_pairs": 5,
@@ -203,30 +203,30 @@
     "1000": {
       "net_time_s": {
         "n_pairs": 5,
-        "hodges_lehmann": 2.1845,
-        "hl_ci95_low": 2.0541,
-        "hl_ci95_high": 2.3064,
-        "ratio_hl": 2.027,
-        "ratio_ci95_low": 1.9365,
-        "ratio_ci95_high": 2.0907
+        "hodges_lehmann": 3.8233,
+        "hl_ci95_low": 2.5434,
+        "hl_ci95_high": 5.2496,
+        "ratio_hl": 1.1425,
+        "ratio_ci95_low": 1.0986,
+        "ratio_ci95_high": 1.1997
       },
       "throughput_cps": {
         "n_pairs": 5,
-        "hodges_lehmann": -231.67,
-        "hl_ci95_low": -251.54,
-        "hl_ci95_high": -207.94,
-        "ratio_hl": 0.4933,
-        "ratio_ci95_low": 0.4783,
-        "ratio_ci95_high": 0.5164
+        "hodges_lehmann": -4.97,
+        "hl_ci95_low": -6.34,
+        "hl_ci95_high": -3.5,
+        "ratio_hl": 0.8751,
+        "ratio_ci95_low": 0.8335,
+        "ratio_ci95_high": 0.9102
       },
       "peak_ram_mb": {
         "n_pairs": 5,
-        "hodges_lehmann": 193.745,
-        "hl_ci95_low": 192.52,
-        "hl_ci95_high": 194.955,
-        "ratio_hl": 3.0096,
-        "ratio_ci95_low": 2.985,
-        "ratio_ci95_high": 3.0586
+        "hodges_lehmann": 346.72,
+        "hl_ci95_low": 345.87,
+        "hl_ci95_high": 347.26,
+        "ratio_hl": 10.2046,
+        "ratio_ci95_low": 10.0592,
+        "ratio_ci95_high": 10.2875
       },
       "recall": {
         "n_pairs": 5,

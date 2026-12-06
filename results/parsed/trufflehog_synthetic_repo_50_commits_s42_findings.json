@@ -48,6 +48,15 @@
     "scanner": "trufflehog",
     "repo": "synthetic_repo_50_commits_s42",
     "file_path": "config/settings.json",
+    "commit_hash": "79b5b4a4e810fd20ccd770965512151be1101df4",
+    "secret_type": "Github",
+    "secret_value": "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",
+    "line_number": 23
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_50_commits_s42",
+    "file_path": "config/settings.json",
     "commit_hash": "648838c69e3954a5708ccc5dbe46c6366a38a418",
     "secret_type": "AWS",
     "secret_value": "AKIA2ZTVIUOKYZFG4WKP",
@@ -61,14 +70,5 @@
     "secret_type": "Slack",
     "secret_value": "xoxb-111111111111-222222222222-BoORm6xoa7Nn6hGQQV60ZQuq",
     "line_number": 16
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_50_commits_s42",
-    "file_path": "config/settings.json",
-    "commit_hash": "79b5b4a4e810fd20ccd770965512151be1101df4",
-    "secret_type": "Github",
-    "secret_value": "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",
-    "line_number": 23
   }
 ]
