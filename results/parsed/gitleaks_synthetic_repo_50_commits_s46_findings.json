@@ -39,18 +39,18 @@
     "scanner": "gitleaks",
     "repo": "synthetic_repo_50_commits_s46",
     "file_path": "deployment/deploy.yaml",
-    "commit_hash": "c512949cabbd22a0987057c9236e4633985ad781",
-    "secret_type": "private-key",
-    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQDC1ngWsNJMChMXqn6evr/J14zF35znUnyJ/+3ql6B2HTyIqW0g\n7e9eWTXxElq8D8kmCoA6W/YbsJeBeLFYBCDCkPCEZsVgCp2G2dJmvLNk3iz4vmNH\nVjqJsAT/X2dMm7udhNU5R38kuaLu36nl86vPlNid3CaSiNMCBS44N+nWWwIDAQAB\nAoGAA9dOjsP1oWIhdjn6PQ7toQEK2WvLIBRUODQ/cHyEwU9aPid460lFisqfcZ03\nBLYa9REH7h6Z/3m/wuGqPV33d1WZTdyTldXFJMZFmG2T0SfRBT+Jp91Gdwrp9lh+\nbgQwLuBj9PCaa0yivvP6czqguXHIqbsSunLgS+H2PZ79fWECQQD/m/4olzFhTjnA\nlUEuRkP5SogiRUhb/6wXHyBR/OLrfLMpxOZ1+1sOAgo1uDRUf7TXsHqqbro0eZwa\nDhTCJAPHAkEAwyKzC/Y5fSDT84S8TvjfLvR1QTBX9QNSn9T6TkCzq9jb+c8Rt3ys\niFmkt+6uPOci9c3hdpSroK89167iObawzQJAO5dznqT5FzV0k2h4pMAu8rykllDO\nuNwXk+Bm2ZZ6lOoinvdPv2vVY6OoG7QRRy3qzGpRftCHytobQZvMzSI2WwJAX5tq\nulujgylIb7IDSXYqc6kWoh/7mHJOUz1Yfmq5HWOdM+I+vfX52ryBNhVdjT16JZD/\n/MeO56W02S44bSqTqQJBAIieHn8pahaZqQQUuIEZrTZuKFyxI2mK7Ipl3JBJABbu\n8tAYheP5RB9hUxn0Itsz+ofQ8pJ+HB7sPgrR4cbbhIE=\n-----END RSA PRIVATE KEY-----",
-    "line_number": 24
+    "commit_hash": "8a1d8a46aee9a864e257c2538642d5c75310a293",
+    "secret_type": "slack-bot-token",
+    "secret_value": "xoxb-111111111111-222222222222-BeZx0ISgXXGuuC1brG3Y9aee",
+    "line_number": 53
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_50_commits_s46",
     "file_path": "deployment/deploy.yaml",
-    "commit_hash": "8a1d8a46aee9a864e257c2538642d5c75310a293",
-    "secret_type": "slack-bot-token",
-    "secret_value": "xoxb-111111111111-222222222222-BeZx0ISgXXGuuC1brG3Y9aee",
-    "line_number": 53
+    "commit_hash": "c512949cabbd22a0987057c9236e4633985ad781",
+    "secret_type": "private-key",
+    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQDC1ngWsNJMChMXqn6evr/J14zF35znUnyJ/+3ql6B2HTyIqW0g\n7e9eWTXxElq8D8kmCoA6W/YbsJeBeLFYBCDCkPCEZsVgCp2G2dJmvLNk3iz4vmNH\nVjqJsAT/X2dMm7udhNU5R38kuaLu36nl86vPlNid3CaSiNMCBS44N+nWWwIDAQAB\nAoGAA9dOjsP1oWIhdjn6PQ7toQEK2WvLIBRUODQ/cHyEwU9aPid460lFisqfcZ03\nBLYa9REH7h6Z/3m/wuGqPV33d1WZTdyTldXFJMZFmG2T0SfRBT+Jp91Gdwrp9lh+\nbgQwLuBj9PCaa0yivvP6czqguXHIqbsSunLgS+H2PZ79fWECQQD/m/4olzFhTjnA\nlUEuRkP5SogiRUhb/6wXHyBR/OLrfLMpxOZ1+1sOAgo1uDRUf7TXsHqqbro0eZwa\nDhTCJAPHAkEAwyKzC/Y5fSDT84S8TvjfLvR1QTBX9QNSn9T6TkCzq9jb+c8Rt3ys\niFmkt+6uPOci9c3hdpSroK89167iObawzQJAO5dznqT5FzV0k2h4pMAu8rykllDO\nuNwXk+Bm2ZZ6lOoinvdPv2vVY6OoG7QRRy3qzGpRftCHytobQZvMzSI2WwJAX5tq\nulujgylIb7IDSXYqc6kWoh/7mHJOUz1Yfmq5HWOdM+I+vfX52ryBNhVdjT16JZD/\n/MeO56W02S44bSqTqQJBAIieHn8pahaZqQQUuIEZrTZuKFyxI2mK7Ipl3JBJABbu\n8tAYheP5RB9hUxn0Itsz+ofQ8pJ+HB7sPgrR4cbbhIE=\n-----END RSA PRIVATE KEY-----",
+    "line_number": 24
   }
 ]

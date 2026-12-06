@@ -2,33 +2,6 @@
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
-    "file_path": "deployment/deploy.yaml",
-    "commit_hash": "2e4cfd307fdce9f2436d22a1c95d400bec7e4fa8",
-    "secret_type": "slack-bot-token",
-    "secret_value": "xoxb-111111111111-222222222222-sFKdREMQm1LiuiMYfwlF6zwl",
-    "line_number": 1159
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "synthetic_repo_1000_commits_s43",
-    "file_path": "services/auth.go",
-    "commit_hash": "c2107db5fc561e15c287774b588eb3275d6cf23d",
-    "secret_type": "generic-api-key",
-    "secret_value": "Eo9VpksydJphblafsYFhrjSzYwgOeC54gtO8Kb/I",
-    "line_number": 928
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "synthetic_repo_1000_commits_s43",
-    "file_path": "services/auth.go",
-    "commit_hash": "c2107db5fc561e15c287774b588eb3275d6cf23d",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIANNMGREQSVDBUFJJP",
-    "line_number": 927
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "config/settings.json",
     "commit_hash": "f2590ea2017d74692225c889fd844dbf73662ace",
     "secret_type": "aws-access-token",
@@ -43,6 +16,33 @@
     "secret_type": "generic-api-key",
     "secret_value": "BaG+yoYKmoXuwz/YfWUJbdAt1Ax66DALEueLYrQN",
     "line_number": 1098
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "synthetic_repo_1000_commits_s43",
+    "file_path": "services/auth.go",
+    "commit_hash": "c2107db5fc561e15c287774b588eb3275d6cf23d",
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIANNMGREQSVDBUFJJP",
+    "line_number": 927
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "synthetic_repo_1000_commits_s43",
+    "file_path": "services/auth.go",
+    "commit_hash": "c2107db5fc561e15c287774b588eb3275d6cf23d",
+    "secret_type": "generic-api-key",
+    "secret_value": "Eo9VpksydJphblafsYFhrjSzYwgOeC54gtO8Kb/I",
+    "line_number": 928
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "synthetic_repo_1000_commits_s43",
+    "file_path": "deployment/deploy.yaml",
+    "commit_hash": "2e4cfd307fdce9f2436d22a1c95d400bec7e4fa8",
+    "secret_type": "slack-bot-token",
+    "secret_value": "xoxb-111111111111-222222222222-sFKdREMQm1LiuiMYfwlF6zwl",
+    "line_number": 1159
   },
   {
     "scanner": "gitleaks",
@@ -121,15 +121,6 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "config/settings.json",
     "commit_hash": "c854c59842e564ff320342353ceab1f6e8a17ef0",
-    "secret_type": "generic-api-key",
-    "secret_value": "ksMZ0b0J6WoXRRXQTDtJbbZcaNRiDpMpPupQyVlZ",
-    "line_number": 1019
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "synthetic_repo_1000_commits_s43",
-    "file_path": "config/settings.json",
-    "commit_hash": "c854c59842e564ff320342353ceab1f6e8a17ef0",
     "secret_type": "aws-access-token",
     "secret_value": "AKIATVWWYKUEPXUY7JLY",
     "line_number": 1018
@@ -137,11 +128,11 @@
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
-    "file_path": "src/utils/helpers.py",
-    "commit_hash": "9c022c43f17af0a0b1db821271e2cd5a05e052ae",
+    "file_path": "config/settings.json",
+    "commit_hash": "c854c59842e564ff320342353ceab1f6e8a17ef0",
     "secret_type": "generic-api-key",
-    "secret_value": "wfpcbqBGBU4vfWGntjg0qgKsT48SIYJX0c1go8KY",
-    "line_number": 912
+    "secret_value": "ksMZ0b0J6WoXRRXQTDtJbbZcaNRiDpMpPupQyVlZ",
+    "line_number": 1019
   },
   {
     "scanner": "gitleaks",
@@ -151,6 +142,15 @@
     "secret_type": "aws-access-token",
     "secret_value": "AKIAOF2FERDHSEHYYTVN",
     "line_number": 911
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "synthetic_repo_1000_commits_s43",
+    "file_path": "src/utils/helpers.py",
+    "commit_hash": "9c022c43f17af0a0b1db821271e2cd5a05e052ae",
+    "secret_type": "generic-api-key",
+    "secret_value": "wfpcbqBGBU4vfWGntjg0qgKsT48SIYJX0c1go8KY",
+    "line_number": 912
   },
   {
     "scanner": "gitleaks",
@@ -238,18 +238,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "deployment/deploy.yaml",
     "commit_hash": "2db3dc6ed5236e3577b1bbd0af7f492a7f9e531a",
-    "secret_type": "generic-api-key",
-    "secret_value": "LsB49EvjSrFnydL16Ndz38sY7Ml38cdt6RnDS1jM",
-    "line_number": 1037
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIACNIHIEN6LUCW37BQ",
+    "line_number": 1036
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "deployment/deploy.yaml",
     "commit_hash": "2db3dc6ed5236e3577b1bbd0af7f492a7f9e531a",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIACNIHIEN6LUCW37BQ",
-    "line_number": 1036
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 1037
   },
   {
     "scanner": "gitleaks",
@@ -310,18 +310,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "deployment/deploy.yaml",
     "commit_hash": "7acca6c20fe65724a1c529ca631928a0957bc4e9",
-    "secret_type": "generic-api-key",
-    "secret_value": "4XJO2Hn0l8z91PIN/95P1WXpo/rWp5cHsQCAMu3p",
-    "line_number": 989
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIA2UURJBJEE5MVOI45",
+    "line_number": 988
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "deployment/deploy.yaml",
     "commit_hash": "7acca6c20fe65724a1c529ca631928a0957bc4e9",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIA2UURJBJEE5MVOI45",
-    "line_number": 988
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 989
   },
   {
     "scanner": "gitleaks",
@@ -877,18 +877,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "src/app.py",
     "commit_hash": "0cbbf85b086059fe1b1fd99a58ddcebd34a18013",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIA2LLNUAOZQKQKXAKQ",
-    "line_number": 480
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 481
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "src/app.py",
     "commit_hash": "0cbbf85b086059fe1b1fd99a58ddcebd34a18013",
-    "secret_type": "generic-api-key",
-    "secret_value": "pzofqe8BJeCs8JlX52tg68dgqO/HraX3xzMQUGJk",
-    "line_number": 481
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIA2LLNUAOZQKQKXAKQ",
+    "line_number": 480
   },
   {
     "scanner": "gitleaks",
@@ -1030,18 +1030,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "config/settings.json",
     "commit_hash": "e2dcc46bffbd23e7f0adef5d1f7207c477bc59db",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIALQE6GCAEKSMC6EMU",
-    "line_number": 281
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 282
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "config/settings.json",
     "commit_hash": "e2dcc46bffbd23e7f0adef5d1f7207c477bc59db",
-    "secret_type": "generic-api-key",
-    "secret_value": "HWk9c/TCBZwFTv2sJXJjs9pdDX1kEG+dAmfENQho",
-    "line_number": 282
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIALQE6GCAEKSMC6EMU",
+    "line_number": 281
   },
   {
     "scanner": "gitleaks",
@@ -1138,18 +1138,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "src/app.py",
     "commit_hash": "e2f6a9b6d8cd72f5d3cbbe591cb6ff00aa46698d",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIAQ5E2IIOMIOQFXUH3",
-    "line_number": 344
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 345
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "src/app.py",
     "commit_hash": "e2f6a9b6d8cd72f5d3cbbe591cb6ff00aa46698d",
-    "secret_type": "generic-api-key",
-    "secret_value": "Rw9AaTIWZqNUoSDLeQb1Uhg+Md0FgrtTvxq+4ctr",
-    "line_number": 345
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIAQ5E2IIOMIOQFXUH3",
+    "line_number": 344
   },
   {
     "scanner": "gitleaks",
@@ -1471,18 +1471,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "tests/test_service.py",
     "commit_hash": "77f4fd8174d4581d2e090fdce305f5d90b49b0d0",
-    "secret_type": "generic-api-key",
-    "secret_value": "tIlOpTOJPDgeRvJcqECBwwr/osRRMRdX6v2UnbVp",
-    "line_number": 81
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIAWWZYFQIHQEW4U3OB",
+    "line_number": 80
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "tests/test_service.py",
     "commit_hash": "77f4fd8174d4581d2e090fdce305f5d90b49b0d0",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIAWWZYFQIHQEW4U3OB",
-    "line_number": 80
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 81
   },
   {
     "scanner": "gitleaks",
@@ -1588,18 +1588,18 @@
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "frontend/api_client.js",
     "commit_hash": "8b29015bda4a35c66084c4efc8d85824e212f25c",
-    "secret_type": "generic-api-key",
-    "secret_value": "21Ic6JCghJ/pHrsTaiLZRN5OZ781P+lW1bhJ9Rq8",
-    "line_number": 15
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIASBDMQLJR6JQI7QQ3",
+    "line_number": 14
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_1000_commits_s43",
     "file_path": "frontend/api_client.js",
     "commit_hash": "8b29015bda4a35c66084c4efc8d85824e212f25c",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIASBDMQLJR6JQI7QQ3",
-    "line_number": 14
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 15
   },
   {
     "scanner": "gitleaks",

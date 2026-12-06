@@ -29,20 +29,20 @@
   {
     "scanner": "trufflehog",
     "repo": "synthetic_repo_200_commits_s45",
-    "file_path": "deployment/deploy.yaml",
-    "commit_hash": "812e334046907f550171dac9686943f0725ba816",
-    "secret_type": "Slack",
-    "secret_value": "xoxb-111111111111-222222222222-CkA4JzA2IHvEaVz7GfFNc3OO",
-    "line_number": 182
-  },
-  {
-    "scanner": "trufflehog",
-    "repo": "synthetic_repo_200_commits_s45",
     "file_path": "src/utils/helpers.py",
     "commit_hash": "cb2f8c6eb735cac436dce0714108fcfaaa02c935",
     "secret_type": "AWS",
     "secret_value": "AKIA44ZE6P6A4QWG6XYW",
     "line_number": 176
+  },
+  {
+    "scanner": "trufflehog",
+    "repo": "synthetic_repo_200_commits_s45",
+    "file_path": "deployment/deploy.yaml",
+    "commit_hash": "812e334046907f550171dac9686943f0725ba816",
+    "secret_type": "Slack",
+    "secret_value": "xoxb-111111111111-222222222222-CkA4JzA2IHvEaVz7GfFNc3OO",
+    "line_number": 182
   },
   {
     "scanner": "trufflehog",

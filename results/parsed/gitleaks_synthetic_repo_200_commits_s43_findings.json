@@ -12,10 +12,10 @@
     "scanner": "gitleaks",
     "repo": "synthetic_repo_200_commits_s43",
     "file_path": "frontend/api_client.js",
-    "commit_hash": "bb933e700e8670231827a361a937fdc6bffcf96e",
-    "secret_type": "private-key",
-    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQDZOphPAuDvVYV8l4u+Gzq0FChpiN3hkGPbIL0epwnd4N719D1S\nYtablH2FD8QP0R5dEU9g4mhBjRjiQIhfom7Ou3snj/QxdLnjQNoyUvQXKEjTBT54\n2wbOLqYP/xBs2xAw+h1EWjfUxiJBIaaRQB+ETH0PN7mxROu0kBBSfM8S7wIDAQAB\nAoGBALAuTtNeMVLLWO1Y9/SinvTomHInmFVWRza1Ec2nimAS/qIaihWkpgwe3cKq\nq8hsQaUX4fphBk+MAU+XKUPvONAiFzf1aJBrJ8VXdU7DEpC1Jn6+seBP8lRHhfTP\nf3w0rWbFD6A6L55UdSZfwpOHdlQGhx/LUJRcdaJh+z3ujddBAkEA80a0CXnurwl+\n4aF5Y5lwiWVzpeDXN+7z/COwqEaS5+kKNfCz5SU9F3vessOYnXd1Y+GeBj4fMDj8\nvuCbiztfYQJBAOSXIv+yNmLWtAcDU/goHVkoMqDZi3RBq8nNVhbtjRTEhrWULjJF\ngMLbVKssGummMmGZ53qo1yfkGuAiFIPzJE8CQHtxqhOQ6ruo/tgxHq6ago9Fioxm\nbe708ptD5PVOcmb5SnQagr5IyhorgdKGC+ADaO7Y4l3akerfT+jvgh4Bb6ECQDqW\nVf0NEw1gFAIcI0BeH6+DMv6w4yIn1rzBKQh1WAxzlkchtHlkAO1wQ5IfmsI5u33y\ncTap4YMy3oSFl5Z+EdcCQQCyIUbHBo9LvPkbk94kZBbeeKV+OdrbIp42KbmDK3QZ\nkhDKxjGt2Hff1Eu5bvSu5Kdkgs4NL2HOr3D5AtRUCiMh\n-----END RSA PRIVATE KEY-----",
-    "line_number": 113
+    "commit_hash": "95a842473f69a5bc595c1a974a5c74f1c8388654",
+    "secret_type": "generic-api-key",
+    "secret_value": "nAF0vN9u7OTL86l3AcLDwb9QNbjSwPbiblXjxkS2",
+    "line_number": 138
   },
   {
     "scanner": "gitleaks",
@@ -30,19 +30,10 @@
     "scanner": "gitleaks",
     "repo": "synthetic_repo_200_commits_s43",
     "file_path": "frontend/api_client.js",
-    "commit_hash": "95a842473f69a5bc595c1a974a5c74f1c8388654",
-    "secret_type": "generic-api-key",
-    "secret_value": "nAF0vN9u7OTL86l3AcLDwb9QNbjSwPbiblXjxkS2",
-    "line_number": 138
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "synthetic_repo_200_commits_s43",
-    "file_path": "src/app.py",
-    "commit_hash": "8d3047bb3891fd9575373476843bf60c1b9c12d1",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIAG7DSBNFNISE6E4EV",
-    "line_number": 127
+    "commit_hash": "bb933e700e8670231827a361a937fdc6bffcf96e",
+    "secret_type": "private-key",
+    "secret_value": "-----BEGIN RSA PRIVATE KEY-----\nMIICXQIBAAKBgQDZOphPAuDvVYV8l4u+Gzq0FChpiN3hkGPbIL0epwnd4N719D1S\nYtablH2FD8QP0R5dEU9g4mhBjRjiQIhfom7Ou3snj/QxdLnjQNoyUvQXKEjTBT54\n2wbOLqYP/xBs2xAw+h1EWjfUxiJBIaaRQB+ETH0PN7mxROu0kBBSfM8S7wIDAQAB\nAoGBALAuTtNeMVLLWO1Y9/SinvTomHInmFVWRza1Ec2nimAS/qIaihWkpgwe3cKq\nq8hsQaUX4fphBk+MAU+XKUPvONAiFzf1aJBrJ8VXdU7DEpC1Jn6+seBP8lRHhfTP\nf3w0rWbFD6A6L55UdSZfwpOHdlQGhx/LUJRcdaJh+z3ujddBAkEA80a0CXnurwl+\n4aF5Y5lwiWVzpeDXN+7z/COwqEaS5+kKNfCz5SU9F3vessOYnXd1Y+GeBj4fMDj8\nvuCbiztfYQJBAOSXIv+yNmLWtAcDU/goHVkoMqDZi3RBq8nNVhbtjRTEhrWULjJF\ngMLbVKssGummMmGZ53qo1yfkGuAiFIPzJE8CQHtxqhOQ6ruo/tgxHq6ago9Fioxm\nbe708ptD5PVOcmb5SnQagr5IyhorgdKGC+ADaO7Y4l3akerfT+jvgh4Bb6ECQDqW\nVf0NEw1gFAIcI0BeH6+DMv6w4yIn1rzBKQh1WAxzlkchtHlkAO1wQ5IfmsI5u33y\ncTap4YMy3oSFl5Z+EdcCQQCyIUbHBo9LvPkbk94kZBbeeKV+OdrbIp42KbmDK3QZ\nkhDKxjGt2Hff1Eu5bvSu5Kdkgs4NL2HOr3D5AtRUCiMh\n-----END RSA PRIVATE KEY-----",
+    "line_number": 113
   },
   {
     "scanner": "gitleaks",
@@ -52,6 +43,15 @@
     "secret_type": "generic-api-key",
     "secret_value": "tKXO0d9ECEr8JCmzyINDXElm+R7Gw2qwr/p0LyHU",
     "line_number": 128
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "synthetic_repo_200_commits_s43",
+    "file_path": "src/app.py",
+    "commit_hash": "8d3047bb3891fd9575373476843bf60c1b9c12d1",
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIAG7DSBNFNISE6E4EV",
+    "line_number": 127
   },
   {
     "scanner": "gitleaks",
@@ -139,18 +139,18 @@
     "repo": "synthetic_repo_200_commits_s43",
     "file_path": "config/settings.json",
     "commit_hash": "ef3ea1cb1750f42e8bfd52007bceca38676e3615",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIADW22GW5AAWR5BIMT",
-    "line_number": 62
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 63
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_200_commits_s43",
     "file_path": "config/settings.json",
     "commit_hash": "ef3ea1cb1750f42e8bfd52007bceca38676e3615",
-    "secret_type": "generic-api-key",
-    "secret_value": "rSqxd9+1i5AiF8g6ifqsyChGZhxB6FJyqw7TshHO",
-    "line_number": 63
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIADW22GW5AAWR5BIMT",
+    "line_number": 62
   },
   {
     "scanner": "gitleaks",

@@ -175,18 +175,18 @@
     "repo": "synthetic_repo_200_commits_s45",
     "file_path": "services/auth.go",
     "commit_hash": "f08651b73abbca46d5f244eb6795c0546b24a411",
-    "secret_type": "generic-api-key",
-    "secret_value": "GK3encRIdHuEXZ2BUORdp7sgDvJBpN7xXShFeYpu",
-    "line_number": 162
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIABRLEBLQV2C2BAHXJ",
+    "line_number": 161
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_200_commits_s45",
     "file_path": "services/auth.go",
     "commit_hash": "f08651b73abbca46d5f244eb6795c0546b24a411",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIABRLEBLQV2C2BAHXJ",
-    "line_number": 161
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 162
   },
   {
     "scanner": "gitleaks",
@@ -229,18 +229,18 @@
     "repo": "synthetic_repo_200_commits_s45",
     "file_path": "services/auth.go",
     "commit_hash": "f8feeb6b848366048895ea92e28d4a8a3285a427",
-    "secret_type": "generic-api-key",
-    "secret_value": "eNNAURcY1FgAa01MdVGHdUbjc7bpR6nxUh4A6vfI",
-    "line_number": 76
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIAVCBPZLRRX7F6XU7F",
+    "line_number": 75
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_200_commits_s45",
     "file_path": "services/auth.go",
     "commit_hash": "f8feeb6b848366048895ea92e28d4a8a3285a427",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIAVCBPZLRRX7F6XU7F",
-    "line_number": 75
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 76
   },
   {
     "scanner": "gitleaks",

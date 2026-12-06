@@ -38,20 +38,20 @@
   {
     "scanner": "gitleaks",
     "repo": "flask-history",
-    "file_path": "docs/tutorial/deploy.rst",
-    "commit_hash": "58a08a1d7326b9ef744c0f41b9e8c5505dd3d924",
-    "secret_type": "generic-api-key",
-    "secret_value": "192b9bdd22ab9ed4d12e236c78afcb9a393ec15f71bbf5dc987d54727823bcbf",
-    "line_number": 101
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "flask-history",
     "file_path": "docs/config.rst",
     "commit_hash": "58a08a1d7326b9ef744c0f41b9e8c5505dd3d924",
     "secret_type": "generic-api-key",
     "secret_value": "192b9bdd22ab9ed4d12e236c78afcb9a393ec15f71bbf5dc987d54727823bcbf",
     "line_number": 471
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "flask-history",
+    "file_path": "docs/tutorial/deploy.rst",
+    "commit_hash": "58a08a1d7326b9ef744c0f41b9e8c5505dd3d924",
+    "secret_type": "generic-api-key",
+    "secret_value": "192b9bdd22ab9ed4d12e236c78afcb9a393ec15f71bbf5dc987d54727823bcbf",
+    "line_number": 101
   },
   {
     "scanner": "gitleaks",

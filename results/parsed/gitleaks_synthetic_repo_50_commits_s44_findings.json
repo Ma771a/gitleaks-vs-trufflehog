@@ -2,20 +2,20 @@
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_50_commits_s44",
-    "file_path": "src/utils/helpers.py",
-    "commit_hash": "802b9c11a473042b28bc348303789cd02681ea2d",
-    "secret_type": "slack-bot-token",
-    "secret_value": "xoxb-111111111111-222222222222-9amcAHda5oBwBz8hBDRbSWac",
-    "line_number": 45
-  },
-  {
-    "scanner": "gitleaks",
-    "repo": "synthetic_repo_50_commits_s44",
     "file_path": "tests/test_service.py",
     "commit_hash": "f85946a20334f0a697bce6e1f699c47bcd6b9ab4",
     "secret_type": "slack-bot-token",
     "secret_value": "xoxb-111111111111-222222222222-z5zuBmxRlISpmH33lzvYgdli",
     "line_number": 30
+  },
+  {
+    "scanner": "gitleaks",
+    "repo": "synthetic_repo_50_commits_s44",
+    "file_path": "src/utils/helpers.py",
+    "commit_hash": "802b9c11a473042b28bc348303789cd02681ea2d",
+    "secret_type": "slack-bot-token",
+    "secret_value": "xoxb-111111111111-222222222222-9amcAHda5oBwBz8hBDRbSWac",
+    "line_number": 45
   },
   {
     "scanner": "gitleaks",
@@ -40,18 +40,18 @@
     "repo": "synthetic_repo_50_commits_s44",
     "file_path": "config/settings.json",
     "commit_hash": "7a4f4fe41ef0f1d9f7979974dee70fb8e53f8ab7",
-    "secret_type": "generic-api-key",
-    "secret_value": "3vmE3zlV+vUh9JCdBRCnufg+7k9BPD3yCyNS+y0m",
-    "line_number": 49
+    "secret_type": "aws-access-token",
+    "secret_value": "AKIAYEALLGV7W7HZ3NZB",
+    "line_number": 48
   },
   {
     "scanner": "gitleaks",
     "repo": "synthetic_repo_50_commits_s44",
     "file_path": "config/settings.json",
     "commit_hash": "7a4f4fe41ef0f1d9f7979974dee70fb8e53f8ab7",
-    "secret_type": "aws-access-token",
-    "secret_value": "AKIAYEALLGV7W7HZ3NZB",
-    "line_number": 48
+    "secret_type": "generic-api-key",
+    "secret_value": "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",
+    "line_number": 49
   },
   {
     "scanner": "gitleaks",

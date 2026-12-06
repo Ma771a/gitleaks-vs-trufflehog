@@ -13,6 +13,7 @@ Generates the 8 primary figures in `figures/` (300 DPI PNG & SVG):
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -809,16 +810,22 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
         return
 
     fig, ax = plt.subplots(figsize=(12, 6.5))
-    pipe_durations = np.linspace(30.0, 600.0, 400)
+    max_observed_overhead = 0.0
+    target_tier = 1000 if 1000 in tiers else tiers[-1]
+
+    g_target_sub = synth[(synth["scanner"] == "gitleaks") & (synth["tier"] == target_tier)]
+    th_target_sub = synth[(synth["scanner"] == "trufflehog") & (synth["tier"] == target_tier)]
+    g_target_t = float(g_target_sub["raw_time_median_s"].median()) if not g_target_sub.empty else 0.5
+    th_target_t = float(th_target_sub["raw_time_median_s"].median()) if not th_target_sub.empty else 1.0
+    max_crossing = max(g_target_t, th_target_t) / 0.05
+    x_max = max(600.0, float(math.ceil((max_crossing + 60.0) / 60.0) * 60.0))
+    pipe_durations = np.linspace(30.0, x_max, 500)
 
     ax.axhspan(0.0, 5.0, color=COLOR_BUDGET_ZONE, alpha=0.12, label="Permissible Budget Zone (≤ 5% Overhead)", zorder=1)
     ax.axhline(5.0, color=COLOR_BUDGET_LINE, linestyle=":", linewidth=2.0, label="DevSecOps Latency Budget (5%)", zorder=3)
 
     git_shades = ["#9ecae1", "#6baed6", "#3182bd", "#08519c"]
     truff_shades = ["#fdd0a2", "#fdae6b", "#e6550d", "#a63603"]
-
-    max_observed_overhead = 0.0
-    target_tier = 1000 if 1000 in tiers else tiers[-1]
 
     for t_idx, t in enumerate(tiers):
         g_sub = synth[(synth["scanner"] == "gitleaks") & (synth["tier"] == t)]
@@ -853,11 +860,17 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
 
         if t == target_tier:
             crossing_th = th_time / 0.05
+            crossing_g = g_time / 0.05
+            if crossing_th > 350.0:
+                th_offset, g_offset = (-55, 88), (-105, 36)
+            else:
+                th_offset, g_offset = (24, 30), (24, 82)
+
             ax.plot(crossing_th, 5.0, marker="o", color=truff_shades[t_idx % len(truff_shades)], markersize=8, zorder=10)
             ax.annotate(
                 f"TruffleHog ({t}c):\nNeeds ≥ {crossing_th:.1f}s pipeline\nfor ≤ 5% budget",
                 xy=(crossing_th, 5.0),
-                xytext=(24, 30),
+                xytext=th_offset,
                 textcoords="offset points",
                 arrowprops=dict(arrowstyle="->", color=truff_shades[t_idx % len(truff_shades)], lw=1.5),
                 fontsize=8.5,
@@ -866,12 +879,11 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
                 zorder=10,
             )
 
-            crossing_g = g_time / 0.05
             ax.plot(crossing_g, 5.0, marker="o", color=git_shades[t_idx % len(git_shades)], markersize=8, zorder=10)
             ax.annotate(
                 f"Gitleaks ({t}c):\nNeeds ≥ {crossing_g:.1f}s pipeline\nfor ≤ 5% budget",
                 xy=(crossing_g, 5.0),
-                xytext=(18, -42),
+                xytext=g_offset,
                 textcoords="offset points",
                 arrowprops=dict(arrowstyle="->", color=git_shades[t_idx % len(git_shades)], lw=1.5),
                 fontsize=8.5,
@@ -881,18 +893,21 @@ def plot_cicd_budget_contour(df_summary: pd.DataFrame, output_dir: Optional[Path
             )
 
     ax.text(
-        480,
-        1.8,
+        x_max * 0.50,
+        1.6,
         "Acceptable CI/CD Overhead Zone (≤ 5%)",
+        ha="center",
+        va="center",
         color="#1e7e34",
         weight="bold",
-        fontsize=10.0,
+        fontsize=9.5,
         bbox=dict(boxstyle="round,pad=0.3", fc="#e8f5e9", ec="#28a745", alpha=0.9),
+        zorder=8,
     )
 
-    ax.set_xlim(25, 610)
+    ax.set_xlim(25, x_max + 15)
     ax.set_ylim(0, max(16.5, max_observed_overhead * 1.30))
-    ax.set_xticks([30, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600])
+    ax.set_xticks([30, 60] + list(range(120, int(x_max) + 1, 60)))
     ax.set_xlabel("Baseline Pipeline Duration Before Secret Scan (seconds)")
     ax.set_ylabel("Pipeline Latency Overhead (%)")
     ax.set_title("Parametric CI/CD Budget Iso-Overhead Contour Analysis", weight="bold", pad=12)
