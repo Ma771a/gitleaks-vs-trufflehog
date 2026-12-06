@@ -196,7 +196,7 @@ You can run each stage independently (use the Python module invocations directly
 
 7. **Clean Generated Artifacts:**
    ```bash
-   make clean      # Removes generated datasets, data/*.json manifests, results, and top-level figures (restore tracked manifests via `git checkout -- data/*.json`)
+   make clean      # Removes generated datasets, data/*.json manifests, results, and figures (restore tracked files via `git checkout -- data/*.json results/ figures/`)
    make clean-all  # Runs clean and removes .venv
    ```
 
