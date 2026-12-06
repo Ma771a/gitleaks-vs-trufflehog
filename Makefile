@@ -114,10 +114,6 @@ plot: setup
 	@echo "==> Generating plots and figures..."
 	@$(PYTHON) -m src.plot
 
-plot-pecsn: setup
-	@echo "==> Generating PECSN benchmark figures..."
-	@$(PYTHON) -m src.plot_pecsn
-
 test: setup
 	@echo "==> Running unit and artifact consistency tests..."
 	@$(PYTHON) -m unittest discover -s tests -v
