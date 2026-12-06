@@ -36,7 +36,8 @@ def discover_target_repositories() -> List[Path]:
 
 def run_benchmarks():
     """Executes all scanners against all repositories using a repeat protocol:
-    WARMUP_RUNS discarded runs + MEASURED_RUNS timed runs, scanner order shuffled
+    WARMUP_RUNS discarded runs + MEASURED_RUNS unmonitored timed runs +
+    MEMORY_RUNS dedicated post-timing memory runs, with scanner order shuffled
     on every repeat."""
     repos = discover_target_repositories()
     if not repos:
@@ -53,7 +54,7 @@ def run_benchmarks():
           f"({WARMUP_RUNS} warm-up + {MEASURED_RUNS} measured + {MEMORY_RUNS} memory) runs")
     print("=" * 80)
 
-    print("\n---> Measuring empty-container startup baseline...")
+    print("\n---> Measuring empty-process/container startup baseline...")
     baseline: Dict[str, float] = {}
     for sc in scanners:
         times = sc.measure_baseline(BASELINE_RUNS)

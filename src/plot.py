@@ -272,34 +272,41 @@ def plot_warmup_convergence(runs_data: Dict[str, Any], output_dir: Optional[Path
             zorder=10,
         )
 
+        min_ghost = float(sc_df["norm_time"].min()) if not sc_df.empty else 0.8
+        max_ghost = float(sc_df["norm_time"].max()) if not sc_df.empty else 1.2
+        ax.set_ylim(max(0.0, min(0.75, min_ghost * 0.90)), max(1.35, max_ghost * 1.15))
+
+        if max_ghost > 2.0:
+            label_y, label_va = 0.48, "center"
+            cold_x, steady_x = 0.02, 0.56
+        else:
+            label_y, label_va = 0.05, "bottom"
+            cold_x, steady_x = 0.08, 0.70
+
         ax.text(
-            0.08,
-            0.05,
+            cold_x,
+            label_y,
             "Cold Transient\n(Iteration 0)",
             transform=ax.transAxes,
             ha="left",
-            va="bottom",
+            va=label_va,
             fontsize=8.5,
             style="italic",
             color="#c0392b",
             weight="bold",
         )
         ax.text(
-            0.70,
-            0.05,
+            steady_x,
+            label_y,
             "Stationary Steady-State\n(Iterations 1–5)",
             transform=ax.transAxes,
             ha="center",
-            va="bottom",
+            va=label_va,
             fontsize=8.5,
             style="italic",
             color="#27ae60",
             weight="bold",
         )
-
-        min_ghost = float(sc_df["norm_time"].min()) if not sc_df.empty else 0.8
-        max_ghost = float(sc_df["norm_time"].max()) if not sc_df.empty else 1.2
-        ax.set_ylim(max(0.0, min(0.75, min_ghost * 0.90)), max(1.35, max_ghost * 1.15))
         ax.set_xticks(run_indices)
         ax.set_xticklabels(["0 (Cold)" if ri == 0 else str(ri) for ri in run_indices])
         ax.set_xlabel("Benchmark Iteration (Run Index)")
@@ -396,7 +403,7 @@ def plot_empirical_cdf(runs_data: Dict[str, Any], df_summary: pd.DataFrame, outp
 
     ax_lat.legend(
         handles=[lat_lines["gitleaks"], lat_lines["trufflehog"], p50_marker, p95_marker, p99_marker],
-        loc="upper left",
+        loc="center right",
         framealpha=0.92,
         fontsize=8.5,
     )
@@ -459,7 +466,7 @@ def plot_empirical_cdf(runs_data: Dict[str, Any], df_summary: pd.DataFrame, outp
     mem_axis_label, _ = _memory_labels(runs_data)
     ax_mem.legend(
         handles=[mem_lines["gitleaks"], mem_lines["trufflehog"], p50_marker, p95_marker, p99_marker],
-        loc="upper left",
+        loc="center right",
         framealpha=0.92,
         fontsize=8.5,
     )
@@ -950,8 +957,8 @@ def plot_accuracy_table(df_pooled: pd.DataFrame, paired_tests: Dict[str, Any], o
         if pd.isna(val):
             return "—"
         if pd.isna(lo) or pd.isna(hi):
-            return f"{float(val):.3f}"
-        return f"{float(val):.3f}\n[{float(lo):.3f}, {float(hi):.3f}]"
+            return f"{float(val):.4f}"
+        return f"{float(val):.4f}\n[{float(lo):.4f}, {float(hi):.4f}]"
 
     table_rows = []
 
@@ -1256,7 +1263,7 @@ def plot_risk_exposure_heatmap(df_disagreement: pd.DataFrame, output_dir: Option
         vmax=max(20, int(grid.to_numpy().max())),
         annot=True,
         fmt="d",
-        annot_kws={"fontsize": 18, "weight": "bold", "color": NAVY_HEADER},
+        annot_kws={"fontsize": 18, "weight": "bold"},
         linewidths=2.0,
         linecolor="white",
         cbar_kws={"label": "Secrets missed by both (count)"},

@@ -81,7 +81,7 @@ MEASURED_RUNS = 5
 MEMORY_RUNS = 3
 SHUFFLE_SEED = 1234
 
-# Empty-container runs used to estimate fixed Docker startup cost per scanner.
+# Empty invocations used to estimate fixed process/container startup cost per scanner.
 BASELINE_RUNS = 5
 
 
